@@ -124,7 +124,6 @@ def extraer_condicion(sub, eq, es_local_fijo):
 
 def analizar_cruce(df_hist, local, visita, perfil_def, contexto="Liga Normal", bajas_fav=0):
     p = PERFILES[perfil_def]
-    # Filtro exclusivo por condicion: ultimos 8 juegos de Local en casa y Visita fuera
     sub_l = df_hist[df_hist["HomeTeam"] == local].tail(8)
     sub_v = df_hist[df_hist["AwayTeam"] == visita].tail(8)
     if len(sub_l) < 4:
@@ -206,7 +205,6 @@ def analizar_cruce(df_hist, local, visita, perfil_def, contexto="Liga Normal", b
         if ifr_l >= ifr_v: ifr_l = max(0.0, ifr_l - 15.0)
         else: ifr_v = max(0.0, ifr_v - 15.0)
 
-    # Modo Francotirador: Goles Over 1.5 (96.7% en backtest)
     g_tot_l = [a + b for a, b in zip(dl["gf"], dl["gc"])]
     g_tot_v = [a + b for a, b in zip(dv["gf"], dv["gc"])]
     um_g = 1.5
@@ -216,11 +214,9 @@ def analizar_cruce(df_hist, local, visita, perfil_def, contexto="Liga Normal", b
     prob_g_poisson = mp["po15"]
     ok_g = (prob_g_poisson >= 80.0) and (rep_gl >= 75.0 and rep_gv >= 75.0) and (rep_g >= 82.0)
 
-    # BTTS apagado en modo automatico (50% en backtest)
     btts_hist = (float(np.mean([1 if (a > 0 and b > 0) else 0 for a, b in zip(dl["gf"], dl["gc"])])) + float(np.mean([1 if (a > 0 and b > 0) else 0 for a, b in zip(dv["gf"], dv["gc"])]))) * 50.0 if (len(dl["gf"]) > 0 and len(dv["gf"]) > 0) else 0.0
     ok_btts = False
 
-    # Corners con techo 6.5 (85.7% en backtest) y >= 75% individual por condicion
     c_tot_l = [a + b for a, b in zip(dl["cf"], dl["cc"])]
     c_tot_v = [a + b for a, b in zip(dv["cf"], dv["cc"])]
     ok_c, um_c, rep_c, rep_cl, rep_cv = False, 6.5, 0.0, 0.0, 0.0
@@ -232,9 +228,8 @@ def analizar_cruce(df_hist, local, visita, perfil_def, contexto="Liga Normal", b
         rep_c = (rep_cl + rep_cv) / 2.0
         ok_c = (rep_cl >= 75.0 and rep_cv >= 75.0) and (rep_c >= 80.0)
 
-    # Resultado Francotirador: 1X local fuerte (>= +12 IFR y >= 78% Poisson) o X2 visitante aplastante (<= -25 IFR y >= 83% Poisson)
     brecha_ifr = ifr_l - ifr_v
-    ok_1x = (brecha_ifr >= 12.0) and (mp["p1x"] >= 78.0) and ("Final" not in contexto)
+    ok_1x = (brecha_ifr >= 16.0) and (mp["p1x"] >= 81.0) and ("Final" not in contexto)
     ok_x2 = (brecha_ifr <= -25.0) and (mp["px2"] >= 83.0) and ("Final" not in contexto)
     ok_1x2 = ok_1x or ok_x2
 
