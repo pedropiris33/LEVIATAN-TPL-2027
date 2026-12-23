@@ -70,22 +70,17 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-LIGAS_URL = {
-    "Inglaterra - Premier League (E0)": ("https://football-data.co.uk", "A"),
-    "Inglaterra - Championship (E1)": ("https://football-data.co.uk", "B"),
-    "Inglaterra - League One (E2)": ("https://football-data.co.uk", "B"),
-    "España - LaLiga (SP1)": ("https://football-data.co.uk", "B"),
-    "España - Segunda (SP2)": ("https://football-data.co.uk", "C"),
-    "Italia - Serie A (I1)": ("https://football-data.co.uk", "B"),
-    "Italia - Serie B (I2)": ("https://football-data.co.uk", "C"),
-    "Alemania - Bundesliga (D1)": ("https://football-data.co.uk", "A"),
-    "Francia - Ligue 1 (F1)": ("https://football-data.co.uk", "B"),
-    "Portugal - Primeira Liga (P1)": ("https://football-data.co.uk", "B"),
-    "Países Bajos - Eredivisie (N1)": ("https://football-data.co.uk", "A"),
-    "Bélgica - Jupiler League (B1)": ("https://football-data.co.uk", "A"),
-    "Grecia - Superliga (G1)": ("https://football-data.co.uk", "C"),
-    "Turquía - Süper Lig (T1)": ("https://football-data.co.uk", "A"),
-}
+CODIGOS = [
+    ("Inglaterra - Premier League (E0)", "E0", "A"), ("Inglaterra - Championship (E1)", "E1", "B"),
+    ("Inglaterra - League One (E2)", "E2", "B"), ("Espana - LaLiga (SP1)", "SP1", "B"),
+    ("Espana - Segunda (SP2)", "SP2", "C"), ("Italia - Serie A (I1)", "I1", "B"),
+    ("Italia - Serie B (I2)", "I2", "C"), ("Alemania - Bundesliga (D1)", "D1", "A"),
+    ("Francia - Ligue 1 (F1)", "F1", "B"), ("Portugal - Primeira Liga (P1)", "P1", "B"),
+    ("Paises Bajos - Eredivisie (N1)", "N1", "A"), ("Belgica - Jupiler League (B1)", "B1", "A"),
+    ("Grecia - Superliga (G1)", "G1", "C"), ("Turquia - Super Lig (T1)", "T1", "A"),
+]
+LIGAS_URL = {nom: ("https://www." + "football-data.co.uk/mmz4281/2627/" + cod + ".csv", perf) for nom, cod, perf in CODIGOS}
+
 
 PERFILES = {
     "A": {"g": 1.50, "r": 13.5, "sot": 4.8, "c": 5.2, "t": 2.1, "f": 11.5},
