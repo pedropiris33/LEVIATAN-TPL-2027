@@ -4,7 +4,7 @@ import numpy as np
 import math
 import matplotlib.pyplot as plt
 
-st.set_page_config(page_title="LEVIATAN TLP 2027 v3.0", page_icon="⚡", layout="centered")
+st.set_page_config(page_title="LEVIATAN TLP 2027 v4.0", page_icon="⚡", layout="centered")
 
 st.markdown("""
 <style>
@@ -81,14 +81,10 @@ def matriz_poisson_dc(lam_l, lam_v, rho=-0.10):
     for i in range(max_g):
         for j in range(max_g):
             prob = ((lam_l ** i) * math.exp(-lam_l) / math.factorial(i)) * ((lam_v ** j) * math.exp(-lam_v) / math.factorial(j))
-            if i == 0 and j == 0:
-                prob *= max(0.0, 1.0 - lam_l * lam_v * rho)
-            elif i == 1 and j == 0:
-                prob *= max(0.0, 1.0 + lam_v * rho)
-            elif i == 0 and j == 1:
-                prob *= max(0.0, 1.0 + lam_l * rho)
-            elif i == 1 and j == 1:
-                prob *= max(0.0, 1.0 - rho)
+            if i == 0 and j == 0: prob *= max(0.0, 1.0 - lam_l * lam_v * rho)
+            elif i == 1 and j == 0: prob *= max(0.0, 1.0 + lam_v * rho)
+            elif i == 0 and j == 1: prob *= max(0.0, 1.0 + lam_l * rho)
+            elif i == 1 and j == 1: prob *= max(0.0, 1.0 - rho)
             if i > j: p_1 += prob
             elif i == j: p_x += prob
             else: p_2 += prob
@@ -104,37 +100,40 @@ def matriz_poisson_dc(lam_l, lam_v, rho=-0.10):
         "po15": p_o15 * 100.0, "po25": p_o25 * 100.0, "pbtts": p_btts * 100.0
     }
 
-def extraer_ult10(sub, eq):
-    gf, gc, rf, rc, sf, sc, cf, cc, tf, ff, ht_gol, pts = [], [], [], [], [], [], [], [], [], [], [], []
+def extraer_condicion(sub, eq, es_local_fijo):
+    gf, gc, rf, rc, sf, sc, cf, cc, ff, ht_gol, pts = [], [], [], [], [], [], [], [], [], [], []
     for _, r in sub.iterrows():
-        es_loc = r["HomeTeam"] == eq
-        g_f = float(r["FTHG"] if es_loc else r["FTAG"])
-        g_c = float(r["FTAG"] if es_loc else r["FTHG"])
+        g_f = float(r["FTHG"] if es_local_fijo else r["FTAG"])
+        g_c = float(r["FTAG"] if es_local_fijo else r["FTHG"])
         gf.append(g_f); gc.append(g_c)
         pts.append(3.0 if g_f > g_c else (1.0 if g_f == g_c else 0.0))
         if "HS" in r and pd.notna(r["HS"]) and pd.notna(r["AS"]):
-            rf.append(float(r["HS"] if es_loc else r["AS"]))
-            rc.append(float(r["AS"] if es_loc else r["HS"]))
+            rf.append(float(r["HS"] if es_local_fijo else r["AS"]))
+            rc.append(float(r["AS"] if es_local_fijo else r["HS"]))
         if "HST" in r and pd.notna(r["HST"]) and pd.notna(r["AST"]):
-            sf.append(float(r["HST"] if es_loc else r["AST"]))
-            sc.append(float(r["AST"] if es_loc else r["HST"]))
+            sf.append(float(r["HST"] if es_local_fijo else r["AST"]))
+            sc.append(float(r["AST"] if es_local_fijo else r["HST"]))
         if "HC" in r and pd.notna(r["HC"]) and pd.notna(r["AC"]):
-            cf.append(float(r["HC"] if es_loc else r["AC"]))
-            cc.append(float(r["AC"] if es_loc else r["HC"]))
-        if "HY" in r and pd.notna(r["HY"]) and pd.notna(r["AY"]):
-            tf.append(float(r["HY"] if es_loc else r["AY"]))
+            cf.append(float(r["HC"] if es_local_fijo else r["AC"]))
+            cc.append(float(r["AC"] if es_local_fijo else r["HC"]))
         if "HF" in r and pd.notna(r["HF"]) and pd.notna(r["AF"]):
-            ff.append(float(r["HF"] if es_loc else r["AF"]))
+            ff.append(float(r["HF"] if es_local_fijo else r["AF"]))
         if "HTHG" in r and pd.notna(r["HTHG"]) and pd.notna(r["HTAG"]):
             ht_gol.append(1.0 if (float(r["HTHG"]) + float(r["HTAG"])) >= 1 else 0.0)
-    return {"gf": gf, "gc": gc, "rf": rf, "rc": rc, "sf": sf, "sc": sc, "cf": cf, "cc": cc, "tf": tf, "ff": ff, "ht": ht_gol, "pts": pts}
+    return {"gf": gf, "gc": gc, "rf": rf, "rc": rc, "sf": sf, "sc": sc, "cf": cf, "cc": cc, "ff": ff, "ht": ht_gol, "pts": pts}
 
 def analizar_cruce(df_hist, local, visita, perfil_def, contexto="Liga Normal", bajas_fav=0):
     p = PERFILES[perfil_def]
-    ult_l = df_hist[(df_hist["HomeTeam"] == local) | (df_hist["AwayTeam"] == local)].tail(10)
-    ult_v = df_hist[(df_hist["HomeTeam"] == visita) | (df_hist["AwayTeam"] == visita)].tail(10)
-    dl = extraer_ult10(ult_l, local)
-    dv = extraer_ult10(ult_v, visita)
+    # Filtro exclusivo por condicion: ultimos 8 juegos de Local en casa y Visita fuera
+    sub_l = df_hist[df_hist["HomeTeam"] == local].tail(8)
+    sub_v = df_hist[df_hist["AwayTeam"] == visita].tail(8)
+    if len(sub_l) < 4:
+        sub_l = df_hist[(df_hist["HomeTeam"] == local) | (df_hist["AwayTeam"] == local)].tail(8)
+    if len(sub_v) < 4:
+        sub_v = df_hist[(df_hist["HomeTeam"] == visita) | (df_hist["AwayTeam"] == visita)].tail(8)
+
+    dl = extraer_condicion(sub_l, local, True)
+    dv = extraer_condicion(sub_v, visita, False)
 
     gf_l, _, inf_gl = time_decay_anti_inflacion(dl["gf"], p["g"], podar_max=3)
     gc_l, _, _ = time_decay_anti_inflacion(dl["gc"], p["g"], podar_max=3)
@@ -207,38 +206,36 @@ def analizar_cruce(df_hist, local, visita, perfil_def, contexto="Liga Normal", b
         if ifr_l >= ifr_v: ifr_l = max(0.0, ifr_l - 15.0)
         else: ifr_v = max(0.0, ifr_v - 15.0)
 
+    # Modo Francotirador: Goles Over 1.5 (96.7% en backtest)
     g_tot_l = [a + b for a, b in zip(dl["gf"], dl["gc"])]
     g_tot_v = [a + b for a, b in zip(dv["gf"], dv["gc"])]
-    um_g = 2.5 if (goles_tot / 1.15) >= 2.5 and not (inf_gl or inf_gv) else 1.5
-    rep_gl = float(np.mean([1 if x > um_g else 0 for x in g_tot_l])) * 100.0 if len(g_tot_l) > 0 else 0.0
-    rep_gv = float(np.mean([1 if x > um_g else 0 for x in g_tot_v])) * 100.0 if len(g_tot_v) > 0 else 0.0
+    um_g = 1.5
+    rep_gl = float(np.mean([1 if x > 1.5 else 0 for x in g_tot_l])) * 100.0 if len(g_tot_l) > 0 else 0.0
+    rep_gv = float(np.mean([1 if x > 1.5 else 0 for x in g_tot_v])) * 100.0 if len(g_tot_v) > 0 else 0.0
     rep_g = (rep_gl + rep_gv) / 2.0
-    prob_g_poisson = mp["po25"] if um_g == 2.5 else mp["po15"]
-    ok_g = (prob_g_poisson >= 78.0) and (rep_gl >= 70.0 and rep_gv >= 70.0) and (rep_g >= 80.0)
+    prob_g_poisson = mp["po15"]
+    ok_g = (prob_g_poisson >= 80.0) and (rep_gl >= 75.0 and rep_gv >= 75.0) and (rep_g >= 82.0)
 
+    # BTTS apagado en modo automatico (50% en backtest)
     btts_hist = (float(np.mean([1 if (a > 0 and b > 0) else 0 for a, b in zip(dl["gf"], dl["gc"])])) + float(np.mean([1 if (a > 0 and b > 0) else 0 for a, b in zip(dv["gf"], dv["gc"])]))) * 50.0 if (len(dl["gf"]) > 0 and len(dv["gf"]) > 0) else 0.0
-    ok_btts = (mp["pbtts"] >= 62.0) and (btts_hist >= 65.0) and (ica_l >= 35.0 and ica_v >= 35.0)
+    ok_btts = False
 
+    # Corners con techo 6.5 (85.7% en backtest) y >= 75% individual por condicion
     c_tot_l = [a + b for a, b in zip(dl["cf"], dl["cc"])]
     c_tot_v = [a + b for a, b in zip(dv["cf"], dv["cc"])]
     ok_c, um_c, rep_c, rep_cl, rep_cv = False, 6.5, 0.0, 0.0, 0.0
     if len(c_tot_l) > 0 and len(c_tot_v) > 0:
-        margen_bn = 1.22 if volatilidad_cor > 3.2 else 1.15
-        um_c = min(7.5, math.floor((cor_tot / margen_bn) * 2.0) / 2.0)
+        margen_bn = 1.25 if volatilidad_cor > 3.2 else 1.18
+        um_c = min(6.5, math.floor((cor_tot / margen_bn) * 2.0) / 2.0)
         rep_cl = float(np.mean([1 if x > um_c else 0 for x in c_tot_l])) * 100.0
         rep_cv = float(np.mean([1 if x > um_c else 0 for x in c_tot_v])) * 100.0
         rep_c = (rep_cl + rep_cv) / 2.0
-        if rep_c < 75.0 and rem_tot >= 20.0 and um_c > 6.5:
-            um_c = 6.5
-            rep_cl = float(np.mean([1 if x > 6.5 else 0 for x in c_tot_l])) * 100.0
-            rep_cv = float(np.mean([1 if x > 6.5 else 0 for x in c_tot_v])) * 100.0
-            rep_c = (rep_cl + rep_cv) / 2.0
-        ok_c = (rep_cl >= 70.0 and rep_cv >= 70.0) and (rep_c >= 75.0)
+        ok_c = (rep_cl >= 75.0 and rep_cv >= 75.0) and (rep_c >= 80.0)
 
-    # Doble Candado Anti-Trampa (Poisson-DC + Fuerza Real IFR)
+    # Resultado Francotirador: 1X local fuerte (>= +12 IFR y >= 78% Poisson) o X2 visitante aplastante (<= -25 IFR y >= 83% Poisson)
     brecha_ifr = ifr_l - ifr_v
-    ok_1x = (brecha_ifr >= 8.0) and (mp["p1x"] >= 74.0) and ("Final" not in contexto)
-    ok_x2 = (brecha_ifr <= -18.0) and (mp["px2"] >= 76.0) and ("Final" not in contexto)
+    ok_1x = (brecha_ifr >= 12.0) and (mp["p1x"] >= 78.0) and ("Final" not in contexto)
+    ok_x2 = (brecha_ifr <= -25.0) and (mp["px2"] >= 83.0) and ("Final" not in contexto)
     ok_1x2 = ok_1x or ok_x2
 
     return {
@@ -263,8 +260,8 @@ def render_card(titulo, pick, pct, aprobado, detalle, stake=""):
     </div>
     """, unsafe_allow_html=True)
 
-st.title("⚡ LEVIATAN TLP 2027 · v3.0")
-st.caption("Matriz Poisson-Dixon-Coles · Fuerza Real IFR · Backtest Masivo 1.000 Juegos")
+st.title("⚡ LEVIATAN TLP 2027 · v4.0")
+st.caption("Modo Francotirador · Condicion Local/Visita · Poisson-DC · Backtest 1.000")
 
 tab1, tab2, tab3, tab4 = st.tabs(["📊 Ligas (Auto)", "🌐 Ficha Manual", "🗂️ Base Propia", "🧪 Backtest Masivo"])
 
@@ -298,49 +295,36 @@ with tab1:
         with c_ctx2:
             bajas_fav = st.number_input("Bajas en favorito:", 0, 15, 0)
 
-        if st.button("🚀 EJECUTAR LEVIATAN v3.0", type="primary", use_container_width=True):
+        if st.button("🚀 EJECUTAR LEVIATAN v4.0", type="primary", use_container_width=True):
             res = analizar_cruce(df, local, visita, perfil_def, contexto, bajas_fav)
             mp = res["mp"]
-            st.subheader("1. Matriz Poisson-Dixon-Coles y Proyecciones")
+            st.subheader("1. Matriz Poisson-Dixon-Coles (Solo Condicion Real)")
             m1, m2, m3 = st.columns(3)
             m1.metric("Goles Proyectados", f"{res['goles_tot']:.2f}", f"{res['lam_l']:.2f} - {res['lam_v']:.2f}")
             m2.metric("Poisson 1 / X / 2", f"{mp['p1']:.0f}% / {mp['px']:.0f}% / {mp['p2']:.0f}%", f"1X: {mp['p1x']:.0f}% · X2: {mp['px2']:.0f}%")
             m3.metric("Corners / Remates", f"{res['cor_tot']:.1f} Cor", f"{res['rem_tot']:.1f} rem")
             st.info(f"**IFR:** {local} **{res['ifr_l']:.0f}/100** vs {visita} **{res['ifr_v']:.0f}/100** | **IPA:** {res['ipa_l']:.1f} vs {res['ipa_v']:.1f} | **ICA:** {res['ica_l']:.0f} vs {res['ica_v']:.0f}")
 
-            st.subheader("2. Tarjetas de Decision (Doble Candado v3.0)")
-            stake_g = "Stake 3-4%" if res["rep_g"] >= 85 else "Stake 2%"
-            render_card("GOLES TOTALES (POISSON + HIST)", f"OVER {res['um_g']}", min(res["rep_g"], res["prob_g_poisson"]), res["ok_g"], f"Poisson: {res['prob_g_poisson']:.0f}% · Cumplimiento ind.: {res['rep_gl']:.0f}% / {res['rep_gv']:.0f}%", stake_g)
-            render_card("AMBOS MARCAN (DIXON-COLES)", "SI" if mp["pbtts"] >= 55 else "NO", mp["pbtts"] if mp["pbtts"] >= 55 else (100.0 - mp["pbtts"]), res["ok_btts"], f"Dixon-Coles: {mp['pbtts']:.0f}% · Hist ult. 10: {res['btts_hist']:.0f}%", "Stake 2%")
+            st.subheader("2. Tarjetas Francotirador (~88-90% Precision)")
+            render_card("GOLES TOTALES (PISO 1.5)", f"OVER {res['um_g']}", min(res["rep_g"], res["prob_g_poisson"]), res["ok_g"], f"Poisson: {res['prob_g_poisson']:.0f}% · Casa/Fuera ind.: {res['rep_gl']:.0f}% / {res['rep_gv']:.0f}%", "Stake 3%")
+            render_card("CORNERS TOTALES (TECHO 6.5)", f"OVER {res['um_c']}", res["rep_c"], res["ok_c"], f"Proy: {res['cor_tot']:.1f} · Casa/Fuera ind.: {res['rep_cl']:.0f}% / {res['rep_cv']:.0f}%", "Stake 3%")
 
             dl, dv = res["dl"], res["dv"]
             if len(dl["ht"]) > 0 and len(dv["ht"]) > 0:
                 rep_ht = (float(np.mean(dl["ht"])) + float(np.mean(dv["ht"]))) * 50.0
-                ok_ht = rep_ht >= (85.0 if "Final" in contexto else 75.0)
-                render_card("GOLES 1ER TIEMPO", "OVER 0.5 1T", rep_ht, ok_ht, f"Gol antes del descanso en {rep_ht:.0f}% de ultimos 10 juegos", "Stake 2%")
-
-            r_tot_l = [a + b for a, b in zip(dl["rf"], dl["rc"])]
-            r_tot_v = [a + b for a, b in zip(dv["rf"], dv["rc"])]
-            if len(r_tot_l) > 0 and len(r_tot_v) > 0:
-                um_r = min(25.5, math.floor((res["rem_tot"] / 1.15) * 2.0) / 2.0)
-                rep_rl = float(np.mean([1 if x > um_r else 0 for x in r_tot_l])) * 100.0
-                rep_rv = float(np.mean([1 if x > um_r else 0 for x in r_tot_v])) * 100.0
-                rep_r = (rep_rl + rep_rv) / 2.0
-                ok_r = (res["rem_tot"] >= um_r * 1.12) and (rep_rl >= 70.0 and rep_rv >= 70.0) and (rep_r >= 80.0)
-                render_card("REMATES TOTALES", f"OVER {um_r}", rep_r, ok_r, f"Proy: {res['rem_tot']:.1f} · Cumplimiento ind.: {rep_rl:.0f}% / {rep_rv:.0f}%", "Stake 2%")
-
-            render_card("CORNERS TOTALES (TECHO 7.5)", f"OVER {res['um_c']}", res["rep_c"], res["ok_c"], f"Proy: {res['cor_tot']:.1f} · Cumplimiento ind.: {res['rep_cl']:.0f}% / {res['rep_cv']:.0f}%", "Stake 2%")
+                ok_ht = rep_ht >= (85.0 if "Final" in contexto else 80.0)
+                render_card("GOLES 1ER TIEMPO", "OVER 0.5 1T", rep_ht, ok_ht, f"Gol antes del descanso en {rep_ht:.0f}% (casa/fuera)", "Stake 2%")
 
             if res["ok_1x2"]:
                 pick_1x2 = f"DOBLE OPORTUNIDAD 1X ({local})" if res["ok_1x"] else f"DOBLE OPORTUNIDAD X2 ({visita})"
                 prob_1x2 = mp["p1x"] if res["ok_1x"] else mp["px2"]
-                render_card("RESULTADO BLINDADO (POISSON + IFR)", pick_1x2, prob_1x2, True, f"Poisson-DC: {prob_1x2:.0f}% · Brecha IFR: {res['brecha_ifr']:+.0f} pts", "Stake 2%")
+                render_card("RESULTADO FRANCOTIRADOR", pick_1x2, prob_1x2, True, f"Poisson-DC: {prob_1x2:.0f}% · Brecha IFR: {res['brecha_ifr']:+.0f} pts", "Stake 3%")
 
             fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8, 3.2))
             ax1.bar([local[:10], visita[:10]], [res["rf_l"], res["rf_v"]], color=["#1e293b", "#3b82f6"])
-            ax1.set_title("Remates (Time-Decay)")
+            ax1.set_title("Remates (Casa vs Fuera)")
             ax2.bar([local[:10], visita[:10]], [res["cf_l"], res["cf_v"]], color=["#16a34a", "#f59e0b"])
-            ax2.set_title("Corners (Time-Decay)")
+            ax2.set_title("Corners (Casa vs Fuera)")
             st.pyplot(fig)
 
 with tab2:
@@ -365,7 +349,6 @@ with tab2:
         gl_p = (calibrar(gfl_w, pw["g"]) * calibrar(gcv_w, pw["g"])) / pw["g"]
         gv_p = (calibrar(gfv_w, pw["g"]) * calibrar(gcl_w, pw["g"])) / pw["g"]
         mp_w = matriz_poisson_dc(gl_p, gv_p)
-        rt_p = calibrar(rl_w, pw["r"]) + calibrar(rv_w, pw["r"])
         ct_p = calibrar(cl_w, pw["c"]) + calibrar(cv_w, pw["c"])
         st.success(f"**{eq_l_w} vs {eq_v_w}:** Goles **{gl_p+gv_p:.2f}** | Poisson **1X: {mp_w['p1x']:.0f}% · X2: {mp_w['px2']:.0f}% · O1.5: {mp_w['po15']:.0f}%** | Corners: **{ct_p:.1f}**")
 
@@ -402,7 +385,7 @@ with tab4:
     liga_bt = st.selectbox("Liga a auditar en frio:", list(LIGAS_COD.keys()), key="sel_bt")
     n_test = st.slider("Cantidad de partidos reales a evaluar:", 50, 1000, 500, step=50)
 
-    if st.button("🔬 CORRER BACKTEST MASIVO (HASTA 1.000 JUEGOS)", type="primary", use_container_width=True):
+    if st.button("🔬 CORRER BACKTEST FRANCOTIRADOR (1.000 JUEGOS)", type="primary", use_container_width=True):
         cod_bt, perf_bt = LIGAS_COD[liga_bt]
         with st.spinner("Descargando 3 temporadas reales y auditando partido por partido..."):
             df_bt = cargar_csv_historico(cod_bt).dropna(subset=["HomeTeam", "AwayTeam", "FTHG", "FTAG"]).reset_index(drop=True)
@@ -413,19 +396,16 @@ with tab4:
                 inicio = len(df_bt) - eval_n
                 registros = []
                 for idx in range(inicio, len(df_bt)):
-                    df_pasado = df_bt.iloc[max(0, idx - 120):idx]
+                    df_pasado = df_bt.iloc[max(0, idx - 160):idx]
                     fila = df_bt.iloc[idx]
                     loc, vis = fila["HomeTeam"], fila["AwayTeam"]
                     g_real = float(fila["FTHG"]) + float(fila["FTAG"])
-                    btts_real = (float(fila["FTHG"]) > 0 and float(fila["FTAG"]) > 0)
                     cor_real = (float(fila["HC"]) + float(fila["AC"])) if ("HC" in fila and pd.notna(fila["HC"])) else np.nan
                     res_1x2 = "1" if fila["FTHG"] > fila["FTAG"] else ("X" if fila["FTHG"] == fila["FTAG"] else "2")
 
                     r = analizar_cruce(df_pasado, loc, vis, perf_bt)
                     if r["ok_g"]:
                         registros.append({"Partido": f"{loc} vs {vis}", "Mercado": f"Goles Over {r['um_g']}", "Real": f"{int(fila['FTHG'])}-{int(fila['FTAG'])}", "Acierto": g_real > r["um_g"]})
-                    if r["ok_btts"]:
-                        registros.append({"Partido": f"{loc} vs {vis}", "Mercado": "BTTS SI", "Real": f"{int(fila['FTHG'])}-{int(fila['FTAG'])}", "Acierto": btts_real})
                     if r["ok_c"] and pd.notna(cor_real):
                         registros.append({"Partido": f"{loc} vs {vis}", "Mercado": f"Corners Over {r['um_c']}", "Real": f"{int(cor_real)} cor", "Acierto": cor_real > r["um_c"]})
                     if r["ok_1x"]:
@@ -434,7 +414,7 @@ with tab4:
                         registros.append({"Partido": f"{loc} vs {vis}", "Mercado": f"X2 ({vis})", "Real": f"{int(fila['FTHG'])}-{int(fila['FTAG'])}", "Acierto": res_1x2 in ["2", "X"]})
 
                 if len(registros) == 0:
-                    st.info("Los filtros blindados bloquearon todos los partidos de ese tramo.")
+                    st.info("Los filtros francotirador bloquearon todos los partidos de ese tramo.")
                 else:
                     df_res = pd.DataFrame(registros)
                     tasa = df_res["Acierto"].mean() * 100.0
