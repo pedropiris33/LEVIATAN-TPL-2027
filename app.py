@@ -4,7 +4,7 @@ import numpy as np
 import math
 import matplotlib.pyplot as plt
 
-st.set_page_config(page_title="LEVIATAN TLP 2027 v2.1", page_icon="⚡", layout="centered")
+st.set_page_config(page_title="LEVIATAN TLP 2027 v2.2", page_icon="⚡", layout="centered")
 
 st.markdown("""
 <style>
@@ -182,10 +182,10 @@ def analizar_cruce(df_hist, local, visita, perfil_def, contexto="Liga Normal", b
 
     c_tot_l = [a + b for a, b in zip(dl["cf"], dl["cc"])]
     c_tot_v = [a + b for a, b in zip(dv["cf"], dv["cc"])]
-    ok_c, um_c, rep_c, rep_cl, rep_cv = False, 7.5, 0.0, 0.0, 0.0
+    ok_c, um_c, rep_c, rep_cl, rep_cv = False, 6.5, 0.0, 0.0, 0.0
     if len(c_tot_l) > 0 and len(c_tot_v) > 0:
         margen_bn = 1.20 if volatilidad_cor > 3.2 else 1.15
-        um_c = min(9.5, math.floor((cor_tot / margen_bn) * 2.0) / 2.0)
+        um_c = min(7.5, math.floor((cor_tot / margen_bn) * 2.0) / 2.0)
         rep_cl = float(np.mean([1 if x > um_c else 0 for x in c_tot_l])) * 100.0
         rep_cv = float(np.mean([1 if x > um_c else 0 for x in c_tot_v])) * 100.0
         rep_c = (rep_cl + rep_cv) / 2.0
@@ -221,8 +221,8 @@ def render_card(titulo, pick, pct, aprobado, detalle, stake=""):
     </div>
     """, unsafe_allow_html=True)
 
-st.title("⚡ LEVIATAN TLP 2027 · v2.1")
-st.caption("Dixon-Coles · Time-Decay · Binomial Negativa · Backtest Real")
+st.title("⚡ LEVIATAN TLP 2027 · v2.2")
+st.caption("Calibrado por Backtest · Dixon-Coles · Time-Decay · Doble Oportunidad")
 
 tab1, tab2, tab3, tab4 = st.tabs(["📊 Ligas (Auto)", "🌐 Ficha Manual", "🗂️ Base Propia", "🧪 Backtest Real"])
 
@@ -256,7 +256,7 @@ with tab1:
         with c_ctx2:
             bajas_fav = st.number_input("Bajas en favorito:", 0, 15, 0)
 
-        if st.button("🚀 EJECUTAR LEVIATAN v2.1", type="primary", use_container_width=True):
+        if st.button("🚀 EJECUTAR LEVIATAN v2.2", type="primary", use_container_width=True):
             res = analizar_cruce(df, local, visita, perfil_def, contexto, bajas_fav)
             st.subheader("1. Proyecciones Calibradas")
             m1, m2, m3 = st.columns(3)
@@ -265,7 +265,7 @@ with tab1:
             m3.metric("Corners / Vol.", f"{res['cor_tot']:.1f} Cor", f"Vol: {res['vol_cor']:.1f}")
             st.info(f"**IFR:** {local} **{res['ifr_l']:.0f}/100** vs {visita} **{res['ifr_v']:.0f}/100** | **IPA:** {res['ipa_l']:.1f} vs {res['ipa_v']:.1f} | **ICA:** {res['ica_l']:.0f} vs {res['ica_v']:.0f}")
 
-            st.subheader("2. Tarjetas de Decision (Blindaje Anti-Rotura)")
+            st.subheader("2. Tarjetas de Decision (Calibracion v2.2)")
             stake_g = "Stake 3-4%" if res["rep_g"] >= 85 else "Stake 2%"
             render_card("GOLES TOTALES", f"OVER {res['um_g']}", res["rep_g"], res["ok_g"], f"Proy: {res['goles_tot']:.2f} · Cumplimiento ind.: {res['rep_gl']:.0f}% / {res['rep_gv']:.0f}%", stake_g)
             render_card("AMBOS MARCAN (DIXON-COLES)", "SI" if res["p_btts"] >= 55 else "NO", max(res["p_btts"], res["btts_hist"]) if res["p_btts"] >= 55 else (100.0 - res["p_btts"]), res["ok_btts"], f"Dixon-Coles: {res['p_btts']:.0f}% (Riesgo 0-0: {res['p00']:.0f}%) · Hist: {res['btts_hist']:.0f}%", "Stake 2%")
@@ -294,13 +294,13 @@ with tab1:
                 ok_s = (res["sot_tot"] >= um_s * 1.12) and (rep_s >= 75.0)
                 render_card("TIROS AL ARCO (SoT)", f"OVER {um_s}", rep_s, ok_s, f"Proy: {res['sot_tot']:.1f} SoT · Repeticion ult. 10: {rep_s:.0f}%", "Stake 2%")
 
-            render_card("CORNERS TOTALES", f"OVER {res['um_c']}", res["rep_c"], res["ok_c"], f"Proy: {res['cor_tot']:.1f} · Cumplimiento ind.: {res['rep_cl']:.0f}% / {res['rep_cv']:.0f}%", "Stake 2%")
+            render_card("CORNERS TOTALES (TECHO 7.5)", f"OVER {res['um_c']}", res["rep_c"], res["ok_c"], f"Proy: {res['cor_tot']:.1f} · Cumplimiento ind.: {res['rep_cl']:.0f}% / {res['rep_cv']:.0f}%", "Stake 2%")
 
             if res["ok_1x2"]:
                 b = res["brecha_ifr"]
                 fav_nombre = local if b > 0 else visita
-                pick_1x2 = (f"GANA {local.upper()}" if b >= 18.0 else f"DOBLE OPORTUNIDAD 1X ({local})") if b > 0 else (f"GANA {visita.upper()}" if b <= -18.0 else f"DOBLE OPORTUNIDAD X2 ({visita})")
-                render_card("FUERZA REAL (TENDENCIA + H2H)", pick_1x2, min(90.0, 55.0 + abs(b)), True, f"Ventaja Fuerza Real: {abs(b):.0f} pts a favor de {fav_nombre}", "Stake 2%")
+                pick_1x2 = f"DOBLE OPORTUNIDAD 1X ({local})" if b > 0 else f"DOBLE OPORTUNIDAD X2 ({visita})"
+                render_card("FUERZA REAL (DOBLE OPORTUNIDAD)", pick_1x2, min(90.0, 60.0 + abs(b)), True, f"Ventaja Fuerza Real: {abs(b):.0f} pts a favor de {fav_nombre}", "Stake 2%")
 
             fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8, 3.2))
             ax1.bar([local[:10], visita[:10]], [res["rf_l"], res["rf_v"]], color=["#1e293b", "#3b82f6"])
@@ -395,12 +395,8 @@ with tab4:
                     registros.append({"Partido": f"{loc} vs {vis}", "Mercado": f"Corners Over {r['um_c']}", "Real": f"{int(cor_real)} cor", "Acierto": cor_real > r["um_c"]})
                 if r["ok_1x2"]:
                     b = r["brecha_ifr"]
-                    if b >= 18.0:
-                        registros.append({"Partido": f"{loc} vs {vis}", "Mercado": f"Gana {loc}", "Real": f"{int(fila['FTHG'])}-{int(fila['FTAG'])}", "Acierto": res_1x2 == "1"})
-                    elif b > 0:
+                    if b > 0:
                         registros.append({"Partido": f"{loc} vs {vis}", "Mercado": f"1X ({loc})", "Real": f"{int(fila['FTHG'])}-{int(fila['FTAG'])}", "Acierto": res_1x2 in ["1", "X"]})
-                    elif b <= -18.0:
-                        registros.append({"Partido": f"{loc} vs {vis}", "Mercado": f"Gana {vis}", "Real": f"{int(fila['FTHG'])}-{int(fila['FTAG'])}", "Acierto": res_1x2 == "2"})
                     else:
                         registros.append({"Partido": f"{loc} vs {vis}", "Mercado": f"X2 ({vis})", "Real": f"{int(fila['FTHG'])}-{int(fila['FTAG'])}", "Acierto": res_1x2 in ["2", "X"]})
 
