@@ -4,17 +4,18 @@ import numpy as np
 import math
 import matplotlib.pyplot as plt
 
-st.set_page_config(page_title="LEVIATAN TLP 2027 v4.0", page_icon="⚡", layout="centered")
+st.set_page_config(page_title="LEVIATAN TLP 2027 v5.0", page_icon="⚡", layout="centered")
 
 st.markdown("""
 <style>
 .card { background-color: #ffffff; border-radius: 12px; padding: 16px 20px; margin-bottom: 12px; border: 1px solid #e2e8f0; box-shadow: 0 2px 6px rgba(0,0,0,0.05); color: #0f172a; }
 .card-title { font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }
 .card-row { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
-.card-pick { font-size: 21px; font-weight: 800; color: #0f172a; }
-.card-pct-ok { font-size: 21px; font-weight: 800; color: #16a34a; }
-.card-pct-no { font-size: 21px; font-weight: 800; color: #dc2626; }
+.card-pick { font-size: 20px; font-weight: 800; color: #0f172a; }
+.card-pct-ok { font-size: 20px; font-weight: 800; color: #16a34a; }
+.card-pct-no { font-size: 20px; font-weight: 800; color: #dc2626; }
 .card-sub { font-size: 13px; color: #475569; margin-top: 6px; }
+.card-ev { font-size: 12px; font-weight: 700; color: #0369a1; background-color: #e0f2fe; padding: 4px 8px; border-radius: 6px; margin-top: 6px; display: inline-block; }
 .badge-ok { background-color: #dcfce7; color: #15803d; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
 .badge-no { background-color: #fee2e2; color: #b91c1c; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
 </style>
@@ -99,6 +100,21 @@ def matriz_poisson_dc(lam_l, lam_v, rho=-0.10):
         "p1x": (p_1 + p_x) * 100.0, "px2": (p_2 + p_x) * 100.0,
         "po15": p_o15 * 100.0, "po25": p_o25 * 100.0, "pbtts": p_btts * 100.0
     }
+
+def simulacion_montecarlo(lam_l, lam_v, cor_tot, vol_cor, um_c, n_sims=10000):
+    rng = np.random.default_rng(42)
+    sim_gl = rng.poisson(lam_l, n_sims)
+    sim_gv = rng.poisson(lam_v, n_sims)
+    if vol_cor > 0.5 and (vol_cor ** 2) > cor_tot:
+        p_nb = cor_tot / (vol_cor ** 2)
+        n_nb = max(1.0, (cor_tot ** 2) / ((vol_cor ** 2) - cor_tot))
+        sim_cor = rng.negative_binomial(n_nb, p_nb, n_sims)
+    else:
+        sim_cor = rng.poisson(max(1.0, cor_tot), n_sims)
+    p_cor_mc = float(np.mean(sim_cor > um_c)) * 100.0
+    p_combo_1x_o15 = float(np.mean((sim_gl >= sim_gv) & ((sim_gl + sim_gv) >= 2))) * 100.0
+    p_combo_1x_cor = float(np.mean((sim_gl >= sim_gv) & (sim_cor > um_c))) * 100.0
+    return {"p_cor_mc": p_cor_mc, "p_1x_o15": p_combo_1x_o15, "p_1x_cor": p_combo_1x_cor}
 
 def extraer_condicion(sub, eq, es_local_fijo):
     gf, gc, rf, rc, sf, sc, cf, cc, ff, ht_gol, pts = [], [], [], [], [], [], [], [], [], [], []
@@ -228,13 +244,15 @@ def analizar_cruce(df_hist, local, visita, perfil_def, contexto="Liga Normal", b
         rep_c = (rep_cl + rep_cv) / 2.0
         ok_c = (rep_cl >= 75.0 and rep_cv >= 75.0) and (rep_c >= 80.0)
 
+    mc = simulacion_montecarlo(lam_l, lam_v, cor_tot, volatilidad_cor, um_c)
+
     brecha_ifr = ifr_l - ifr_v
     ok_1x = (brecha_ifr >= 16.0) and (mp["p1x"] >= 81.0) and ("Final" not in contexto)
     ok_x2 = (brecha_ifr <= -25.0) and (mp["px2"] >= 83.0) and ("Final" not in contexto)
     ok_1x2 = ok_1x or ok_x2
 
     return {
-        "dl": dl, "dv": dv, "lam_l": lam_l, "lam_v": lam_v, "goles_tot": goles_tot, "mp": mp,
+        "dl": dl, "dv": dv, "lam_l": lam_l, "lam_v": lam_v, "goles_tot": goles_tot, "mp": mp, "mc": mc,
         "rem_tot": rem_tot, "sot_tot": sot_tot, "cor_tot": cor_tot, "vol_cor": volatilidad_cor,
         "rf_l": rf_l, "rf_v": rf_v, "cf_l": cf_l, "cf_v": cf_v,
         "ifr_l": ifr_l, "ifr_v": ifr_v, "ipa_l": ipa_l, "ipa_v": ipa_v, "ica_l": ica_l, "ica_v": ica_v,
@@ -244,19 +262,34 @@ def analizar_cruce(df_hist, local, visita, perfil_def, contexto="Liga Normal", b
         "brecha_ifr": brecha_ifr, "ok_1x": ok_1x, "ok_x2": ok_x2, "ok_1x2": ok_1x2
     }
 
-def render_card(titulo, pick, pct, aprobado, detalle, stake=""):
+def render_card(titulo, pick, pct, aprobado, detalle, stake="", cuota_casa=0.0):
     badge = f'<span class="badge-ok">APROBADA - {stake}</span>' if aprobado else '<span class="badge-no">NO APROBADA</span>'
     pct_class = "card-pct-ok" if aprobado else "card-pct-no"
+    cuota_justa = 100.0 / max(pct, 1.0)
+    cuota_valor = cuota_justa * 1.04
+    ev_html = ""
+    if aprobado:
+        if cuota_casa > 1.0:
+            prob_dec = pct / 100.0
+            edge = ((prob_dec * cuota_casa) - 1.0) * 100.0
+            kelly = max(0.0, ((prob_dec * (cuota_casa - 1.0)) - (1.0 - prob_dec)) / (cuota_casa - 1.0)) * 25.0
+            if edge > 0:
+                ev_html = f'<div class="card-ev">🔥 VALOR +EV: +{edge:.1f}% · Kelly 1/4: {min(4.0, kelly):.1f}% banca (Justa: {cuota_justa:.2f})</div>'
+            else:
+                ev_html = f'<div class="card-ev">⚠️ CUOTA RECORTADA POR CASINO ({cuota_casa:.2f} < Justa {cuota_justa:.2f})</div>'
+        else:
+            ev_html = f'<div class="card-ev">🎯 Cuota Justa: {cuota_justa:.2f} · Entrar si casa paga >= {cuota_valor:.2f}</div>'
     st.markdown(f"""
     <div class="card">
         <div class="card-row"><span class="card-title">{titulo}</span>{badge}</div>
         <div class="card-row"><span class="card-pick">{pick}</span><span class="{pct_class}">{pct:.0f}%</span></div>
         <div class="card-sub">{detalle}</div>
+        {ev_html}
     </div>
     """, unsafe_allow_html=True)
 
-st.title("⚡ LEVIATAN TLP 2027 · v4.0")
-st.caption("Modo Francotirador · Condicion Local/Visita · Poisson-DC · Backtest 1.000")
+st.title("⚡ LEVIATAN TLP 2027 · v5.0")
+st.caption("Edicion Pinnacle · Monte Carlo 10.000 Sims · Valor +EV & Kelly")
 
 tab1, tab2, tab3, tab4 = st.tabs(["📊 Ligas (Auto)", "🌐 Ficha Manual", "🗂️ Base Propia", "🧪 Backtest Masivo"])
 
@@ -290,19 +323,26 @@ with tab1:
         with c_ctx2:
             bajas_fav = st.number_input("Bajas en favorito:", 0, 15, 0)
 
-        if st.button("🚀 EJECUTAR LEVIATAN v4.0", type="primary", use_container_width=True):
+        with st.expander("💰 Comparador de Cuotas del Casino (+EV / Kelly — Opcional)"):
+            q1, q2, q3 = st.columns(3)
+            cuota_g_in = q1.number_input("Cuota Over 1.5:", 0.0, 10.0, 0.0, step=0.05)
+            cuota_c_in = q2.number_input("Cuota Corners:", 0.0, 10.0, 0.0, step=0.05)
+            cuota_1x_in = q3.number_input("Cuota 1X / X2:", 0.0, 10.0, 0.0, step=0.05)
+
+        if st.button("🚀 EJECUTAR LEVIATAN v5.0 (MONTE CARLO)", type="primary", use_container_width=True):
             res = analizar_cruce(df, local, visita, perfil_def, contexto, bajas_fav)
             mp = res["mp"]
-            st.subheader("1. Matriz Poisson-Dixon-Coles (Solo Condicion Real)")
+            mc = res["mc"]
+            st.subheader("1. Matriz Poisson-DC & Monte Carlo (10.000 Sims)")
             m1, m2, m3 = st.columns(3)
             m1.metric("Goles Proyectados", f"{res['goles_tot']:.2f}", f"{res['lam_l']:.2f} - {res['lam_v']:.2f}")
             m2.metric("Poisson 1 / X / 2", f"{mp['p1']:.0f}% / {mp['px']:.0f}% / {mp['p2']:.0f}%", f"1X: {mp['p1x']:.0f}% · X2: {mp['px2']:.0f}%")
-            m3.metric("Corners / Remates", f"{res['cor_tot']:.1f} Cor", f"{res['rem_tot']:.1f} rem")
+            m3.metric("Monte Carlo Combo", f"1X+O1.5: {mc['p_1x_o15']:.0f}%", f"1X+Cor: {mc['p_1x_cor']:.0f}%")
             st.info(f"**IFR:** {local} **{res['ifr_l']:.0f}/100** vs {visita} **{res['ifr_v']:.0f}/100** | **IPA:** {res['ipa_l']:.1f} vs {res['ipa_v']:.1f} | **ICA:** {res['ica_l']:.0f} vs {res['ica_v']:.0f}")
 
-            st.subheader("2. Tarjetas Francotirador (~88-90% Precision)")
-            render_card("GOLES TOTALES (PISO 1.5)", f"OVER {res['um_g']}", min(res["rep_g"], res["prob_g_poisson"]), res["ok_g"], f"Poisson: {res['prob_g_poisson']:.0f}% · Casa/Fuera ind.: {res['rep_gl']:.0f}% / {res['rep_gv']:.0f}%", "Stake 3%")
-            render_card("CORNERS TOTALES (TECHO 6.5)", f"OVER {res['um_c']}", res["rep_c"], res["ok_c"], f"Proy: {res['cor_tot']:.1f} · Casa/Fuera ind.: {res['rep_cl']:.0f}% / {res['rep_cv']:.0f}%", "Stake 3%")
+            st.subheader("2. Tarjetas Francotirador + Detector de Valor (+EV)")
+            render_card("GOLES TOTALES (PISO 1.5)", f"OVER {res['um_g']}", min(res["rep_g"], res["prob_g_poisson"]), res["ok_g"], f"Poisson: {res['prob_g_poisson']:.0f}% · Casa/Fuera ind.: {res['rep_gl']:.0f}% / {res['rep_gv']:.0f}%", "Stake 3%", cuota_g_in)
+            render_card("CORNERS TOTALES (TECHO 6.5)", f"OVER {res['um_c']}", res["rep_c"], res["ok_c"], f"Monte Carlo: {mc['p_cor_mc']:.0f}% · Casa/Fuera ind.: {res['rep_cl']:.0f}% / {res['rep_cv']:.0f}%", "Stake 3%", cuota_c_in)
 
             dl, dv = res["dl"], res["dv"]
             if len(dl["ht"]) > 0 and len(dv["ht"]) > 0:
@@ -313,7 +353,7 @@ with tab1:
             if res["ok_1x2"]:
                 pick_1x2 = f"DOBLE OPORTUNIDAD 1X ({local})" if res["ok_1x"] else f"DOBLE OPORTUNIDAD X2 ({visita})"
                 prob_1x2 = mp["p1x"] if res["ok_1x"] else mp["px2"]
-                render_card("RESULTADO FRANCOTIRADOR", pick_1x2, prob_1x2, True, f"Poisson-DC: {prob_1x2:.0f}% · Brecha IFR: {res['brecha_ifr']:+.0f} pts", "Stake 3%")
+                render_card("RESULTADO FRANCOTIRADOR", pick_1x2, prob_1x2, True, f"Poisson-DC: {prob_1x2:.0f}% · Brecha IFR: {res['brecha_ifr']:+.0f} pts", "Stake 3%", cuota_1x_in)
 
             fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8, 3.2))
             ax1.bar([local[:10], visita[:10]], [res["rf_l"], res["rf_v"]], color=["#1e293b", "#3b82f6"])
@@ -345,7 +385,7 @@ with tab2:
         gv_p = (calibrar(gfv_w, pw["g"]) * calibrar(gcl_w, pw["g"])) / pw["g"]
         mp_w = matriz_poisson_dc(gl_p, gv_p)
         ct_p = calibrar(cl_w, pw["c"]) + calibrar(cv_w, pw["c"])
-        st.success(f"**{eq_l_w} vs {eq_v_w}:** Goles **{gl_p+gv_p:.2f}** | Poisson **1X: {mp_w['p1x']:.0f}% · X2: {mp_w['px2']:.0f}% · O1.5: {mp_w['po15']:.0f}%** | Corners: **{ct_p:.1f}**")
+        st.success(f"**{eq_l_w} vs {eq_v_w}:** Goles **{gl_p+gv_p:.2f}** | Poisson **1X: {mp_w['p1x']:.0f}% (Justa {100/max(mp_w['p1x'],1):.2f}) · X2: {mp_w['px2']:.0f}% · O1.5: {mp_w['po15']:.0f}% (Justa {100/max(mp_w['po15'],1):.2f})** | Corners: **{ct_p:.1f}**")
 
 with tab3:
     st.subheader("🗂️ Base Propia Auditada (Ligas sin CSV)")
