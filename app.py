@@ -143,10 +143,8 @@ def auto_entrenar_con_liga(df_liga, perf, df_bp):
     if len(d) > 45:
         ini = max(30, len(d) - 55)
         for idx in range(ini, len(d)):
-            pas = d.iloc[max(0, idx - 100):idx]
-            f = d.iloc[idx]
-            hg, ag = float(f["FTHG"]), float(f["FTAG"])
-            r12 = "1" if hg > ag else ("X" if hg == ag else "2")
+            pas = d.iloc[max(0, idx - 100):idx]; f = d.iloc[idx]
+            hg, ag = float(f["FTHG"]), float(f["FTAG"]); r12 = "1" if hg > ag else ("X" if hg == ag else "2")
             r = analizar_cruce_general(pas, pas, f["HomeTeam"], f["AwayTeam"], perf, perf)
             if r["ok_g"]: stats["Goles"].append((hg + ag) > 1.5)
             if r["ok_c"] and ("HC" in f) and pd.notna(f["HC"]): stats["Corners"].append((float(f["HC"]) + float(f["AC"])) > r["um_c"])
@@ -165,40 +163,50 @@ def auto_entrenar_con_liga(df_liga, perf, df_bp):
     tot_ok, tot_j, pen = 0, 0, []
     for cat, arr in stats.items():
         if len(arr) >= 4:
-            tasa = float(np.mean(arr)) * 100.0
-            tot_ok += sum(arr); tot_j += len(arr)
-            if tasa < 78.0:
-                ajustes[cat] = 4.0
-                pen.append(f"{cat} ({tasa:.0f}%)")
-    tasa_global = (tot_ok / tot_j * 100.0) if tot_j > 0 else 84.0
-    return ajustes, tasa_global, tot_j, pen
+            tasa = float(np.mean(arr)) * 100.0; tot_ok += sum(arr); tot_j += len(arr)
+            if tasa < 78.0: ajustes[cat] = 4.0; pen.append(f"{cat} ({tasa:.0f}%)")
+    return ajustes, (tot_ok / tot_j * 100.0) if tot_j > 0 else 84.0, tot_j, pen
 
 def dibujar_cancha_tactica(local, visita, res, info_espn):
     plt.style.use("dark_background")
-    fig, ax = plt.subplots(figsize=(8, 4.6))
-    fig.patch.set_facecolor("#050505"); ax.set_facecolor("#07140b"); ax.set_xlim(0, 100); ax.set_ylim(0, 66); ax.axis("off")
+    fig, ax = plt.subplots(figsize=(8, 4.8))
+    fig.patch.set_facecolor("#050505"); ax.set_facecolor("#07140b"); ax.set_xlim(0, 100); ax.set_ylim(0, 68); ax.axis("off")
     c_l1, c_l2 = obtener_colores_camiseta(local, True); c_v1, c_v2 = obtener_colores_camiseta(visita, False)
-    ax.add_patch(patches.Rectangle((4, 4), 92, 54, linewidth=1.5, edgecolor="#00ff41", facecolor="none", alpha=0.55))
-    ax.plot([50, 50], [4, 58], color="#00ff41", linewidth=1.2, alpha=0.55)
-    ax.add_patch(patches.Circle((50, 31), 8, linewidth=1.2, edgecolor="#00ff41", facecolor="none", alpha=0.55))
-    ax.text(50, 62, f"ARB: {info_espn['arbitro']} | xG: {res['lam_l']:.2f} - {res['lam_v']:.2f}", color="#fde047", fontsize=9.5, fontweight="bold", ha="center")
+    txt_l = "#000000" if c_l1 == "#FFFFFF" else "#FFFFFF"
+    txt_v = "#000000" if c_v1 == "#FFFFFF" else "#FFFFFF"
+
+    ax.add_patch(patches.Rectangle((4, 5), 92, 54, linewidth=1.5, edgecolor="#00ff41", facecolor="none", alpha=0.55))
+    ax.plot([50, 50], [5, 59], color="#00ff41", linewidth=1.2, alpha=0.55)
+    ax.add_patch(patches.Circle((50, 32), 8, linewidth=1.2, edgecolor="#00ff41", facecolor="none", alpha=0.55))
+    ax.add_patch(patches.Rectangle((4, 17), 14, 30, linewidth=1.1, edgecolor="#00ff41", facecolor="none", alpha=0.45))
+    ax.add_patch(patches.Rectangle((82, 17), 14, 30, linewidth=1.1, edgecolor="#00ff41", facecolor="none", alpha=0.45))
+    ax.add_patch(patches.Rectangle((4, 24), 5, 16, linewidth=1.0, edgecolor="#00ff41", facecolor="none", alpha=0.45))
+    ax.add_patch(patches.Rectangle((91, 24), 5, 16, linewidth=1.0, edgecolor="#00ff41", facecolor="none", alpha=0.45))
+
+    ax.text(50, 63, f"ARB: {info_espn['arbitro']} | xG: {res['lam_l']:.2f} - {res['lam_v']:.2f}", color="#fde047", fontsize=9.5, fontweight="bold", ha="center")
     xi_l, xi_v = info_espn.get("xi_l", []), info_espn.get("xi_v", [])
     if len(xi_l) >= 11 and len(xi_v) >= 11:
-        pos_l = [(9, 31), (20, 50), (20, 37), (20, 25), (20, 12), (33, 45), (33, 31), (33, 17), (44, 47), (44, 31), (44, 15)]
-        pos_v = [(91, 31), (80, 50), (80, 37), (80, 25), (80, 12), (67, 45), (67, 31), (67, 17), (56, 47), (56, 31), (56, 15)]
-        for (x, y), nom in zip(pos_l, xi_l[:11]):
-            ax.plot(x, y, "o", markerfacecolor=c_l1, markeredgecolor=c_l2, markeredgewidth=1.5, markersize=8); ax.text(x, y - 2.8, nom[:10], color="#e5e7eb", fontsize=7, ha="center", fontweight="bold")
-        for (x, y), nom in zip(pos_v, xi_v[:11]):
-            ax.plot(x, y, "o", markerfacecolor=c_v1, markeredgecolor=c_v2, markeredgewidth=1.5, markersize=8); ax.text(x, y - 2.8, nom[:10], color="#e5e7eb", fontsize=7, ha="center", fontweight="bold")
+        pos_l = [(8, 32), (20, 51), (20, 38), (20, 26), (20, 13), (33, 46), (33, 32), (33, 18), (44, 48), (44, 32), (44, 16)]
+        pos_v = [(92, 32), (80, 51), (80, 38), (80, 26), (80, 13), (67, 46), (67, 32), (67, 18), (56, 48), (56, 32), (56, 16)]
+        for i, ((x, y), item) in enumerate(zip(pos_l, xi_l[:11])):
+            num, nom = item if isinstance(item, tuple) else (str(i + 1), str(item))
+            ax.add_patch(patches.Circle((x, y), 2.3, facecolor=c_l1, edgecolor=c_l2, linewidth=1.4, zorder=4))
+            ax.text(x, y, num[:2], color=txt_l, fontsize=6.5, fontweight="bold", ha="center", va="center", zorder=5)
+            ax.text(x, y - 3.6, nom[:10], color="#e5e7eb", fontsize=6.5, ha="center", fontweight="bold")
+        for i, ((x, y), item) in enumerate(zip(pos_v, xi_v[:11])):
+            num, nom = item if isinstance(item, tuple) else (str(i + 1), str(item))
+            ax.add_patch(patches.Circle((x, y), 2.3, facecolor=c_v1, edgecolor=c_v2, linewidth=1.4, zorder=4))
+            ax.text(x, y, num[:2], color=txt_v, fontsize=6.5, fontweight="bold", ha="center", va="center", zorder=5)
+            ax.text(x, y - 3.6, nom[:10], color="#e5e7eb", fontsize=6.5, ha="center", fontweight="bold")
     else:
-        ax.add_patch(patches.Circle((25, 36), 6.5, facecolor=c_l1, edgecolor=c_l2, linewidth=2.2, alpha=0.85))
-        ax.text(25, 36, local[:3].upper(), color=("#000000" if c_l1 == "#FFFFFF" else "#FFFFFF"), fontsize=13, fontweight="bold", ha="center", va="center")
-        ax.text(25, 25, f"{local}\nIFR: {res['ifr_l']:.0f} | IPA: {res['ipa_l']:.1f}", color="#e5e7eb", fontsize=9, ha="center", va="top")
-        ax.add_patch(patches.Circle((75, 36), 6.5, facecolor=c_v1, edgecolor=c_v2, linewidth=2.2, alpha=0.85))
-        ax.text(75, 36, visita[:3].upper(), color=("#000000" if c_v1 == "#FFFFFF" else "#FFFFFF"), fontsize=13, fontweight="bold", ha="center", va="center")
-        ax.text(75, 25, f"{visita}\nIFR: {res['ifr_v']:.0f} | IPA: {res['ipa_v']:.1f}", color="#e5e7eb", fontsize=9, ha="center", va="top")
-        ax.text(50, 13, "XI oficiales se dibujan en cancha 1h antes", color="#9ca3af", fontsize=7.5, ha="center")
-    ax.text(50, 6.5, f"REM: {res['rem_tot']:.1f} | SOT: {res['sot_tot']:.1f} | COR: {res['cor_tot']:.1f}", color="#9ca3af", fontsize=8.5, ha="center")
+        ax.add_patch(patches.Circle((27, 37), 6.5, facecolor=c_l1, edgecolor=c_l2, linewidth=2.2, alpha=0.9))
+        ax.text(27, 37, local[:3].upper(), color=txt_l, fontsize=13, fontweight="bold", ha="center", va="center")
+        ax.text(27, 26, f"{local}\nIFR: {res['ifr_l']:.0f} | IPA: {res['ipa_l']:.1f}", color="#e5e7eb", fontsize=9, ha="center", va="top")
+        ax.add_patch(patches.Circle((73, 37), 6.5, facecolor=c_v1, edgecolor=c_v2, linewidth=2.2, alpha=0.9))
+        ax.text(73, 37, visita[:3].upper(), color=txt_v, fontsize=13, fontweight="bold", ha="center", va="center")
+        ax.text(73, 26, f"{visita}\nIFR: {res['ifr_v']:.0f} | IPA: {res['ipa_v']:.1f}", color="#e5e7eb", fontsize=9, ha="center", va="top")
+        ax.text(50, 12, "XI con dorsales reales se dibujan 1h antes", color="#9ca3af", fontsize=7.5, ha="center")
+    ax.text(50, 1.8, f"REM: {res['rem_tot']:.1f} | SOT: {res['sot_tot']:.1f} | COR: {res['cor_tot']:.1f}", color="#9ca3af", fontsize=8.5, ha="center")
     return fig
 
 def render_card(titulo, pick, pct, estado_tipo, detalle, stake="", cuota_casa=0.0):
@@ -214,12 +222,12 @@ def render_card(titulo, pick, pct, estado_tipo, detalle, stake="", cuota_casa=0.
     st.markdown(f'<div class="{c_cls}"><div class="card-row"><span class="card-title">{titulo}</span>{badge}</div><div class="card-row"><span class="{p_cls}">{pick}</span><span class="{pct_cls}">{pct:.0f}%</span></div><div class="card-sub">{detalle}</div>{ev_html}</div>', unsafe_allow_html=True)
 
 st.title("🐺 LEVIATAN TLP 2027")
-st.caption("root@leviatan:~# IA Autonoma Continua · Global · 10K")
+st.caption("root@leviatan:~# IA Autonoma · Cancha Dorsales · 10K")
 tab1, tab2, tab3, tab4 = st.tabs(["🔍 Buscador IA", "🌐 Manual", "🗂️ Base & IA", "🧪 Backtest 10K"])
 
 with tab1:
     c_t1, c_t2 = st.columns([3, 1])
-    c_t1.caption("Auto-entrena con ultimos resultados reales de cada liga:")
+    c_t1.caption("Europa + Escocia + Argentina + Brasil + MLS + Mexico:")
     if c_t2.button("🔄 Sync"): st.cache_data.clear()
     db_ligas = cargar_todas_las_ligas()
     c_in1, c_in2 = st.columns(2)
@@ -294,7 +302,8 @@ with tab1:
         if extra_p.strip(): elegidas.append(extra_p.strip())
         if st.button("✅ APOSTADO — GUARDAR EN AUDITORIA", type="primary", use_container_width=True):
             sel_f = " + ".join(elegidas) if elegidas else "Apostado Manual"
-            xi_str = f"{nom_l}: {', '.join(info_e['xi_l'])} | {nom_v}: {', '.join(info_e['xi_v'])}" if len(info_e.get("xi_l", [])) >= 11 else "XI no confirmado"
+            f_xi = lambda lst: ", ".join([f"{n} {a}" if isinstance(x, tuple) else str(x) for x in lst for n, a in ([x] if isinstance(x, tuple) else [("", x)])])
+            xi_str = f"{nom_l}: {f_xi(info_e['xi_l'])} | {nom_v}: {f_xi(info_e['xi_v'])}" if len(info_e.get("xi_l", [])) >= 11 else "XI no confirmado"
             nueva = pd.DataFrame([{"Fecha": ua["fecha"], "Liga": ua["liga"], "Partido": ua["partido"], "Seleccion": sel_f, "XI_Guardado": xi_str, "Marcador": "-", "Estado": "PENDIENTE"}])
             st.session_state.base_propia = pd.concat([nueva, st.session_state.base_propia], ignore_index=True)
             st.success(f"Guardado: {ua['partido']} -> {sel_f}")
