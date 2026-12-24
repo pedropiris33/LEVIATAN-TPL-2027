@@ -66,8 +66,15 @@ def obtener_colores_camiseta(equipo, es_local=True):
 
 def leer_csv_web(url):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(req, timeout=6) as resp:
-        return pd.read_csv(resp, encoding="latin1")
+    with urllib.request.urlopen(req, timeout=8) as resp:
+        raw = resp.read()
+    for enc in ["utf-8-sig", "latin1"]:
+        try:
+            import io
+            return pd.read_csv(io.BytesIO(raw), encoding=enc, on_bad_lines="skip")
+        except Exception:
+            pass
+    return pd.DataFrame()
 
 @st.cache_data(ttl=3600)
 def cargar_todas_las_ligas():
@@ -82,11 +89,19 @@ def cargar_todas_las_ligas():
     for nom, cod, perf, _ in LIGAS_AMERICA:
         try:
             d = leer_csv_web(f"{BASE_FD}new/{cod}.csv")
-            if "Home" in d.columns:
-                d = d.rename(columns={"Home": "HomeTeam", "Away": "AwayTeam", "HG": "FTHG", "AG": "FTAG"})
-            d = d.dropna(subset=["HomeTeam", "AwayTeam", "FTHG", "FTAG"])
-            if len(d) > 0:
-                db[cod] = {"nombre": nom, "perfil": perf, "df": d.tail(450)}
+            d.columns = [str(c).strip() for c in d.columns]
+            ren = {}
+            for c in d.columns:
+                cl = c.lower()
+                if cl in ["home", "hometeam"]: ren[c] = "HomeTeam"
+                elif cl in ["away", "awayteam"]: ren[c] = "AwayTeam"
+                elif cl in ["hg", "fthg"]: ren[c] = "FTHG"
+                elif cl in ["ag", "ftag"]: ren[c] = "FTAG"
+            d = d.rename(columns=ren)
+            if {"HomeTeam", "AwayTeam", "FTHG", "FTAG"}.issubset(d.columns):
+                d = d.dropna(subset=["HomeTeam", "AwayTeam", "FTHG", "FTAG"])
+                if len(d) > 0:
+                    db[cod] = {"nombre": nom, "perfil": perf, "df": d.tail(500)}
         except Exception: pass
     return db
 
