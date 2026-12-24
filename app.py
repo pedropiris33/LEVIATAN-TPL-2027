@@ -117,8 +117,7 @@ def extraer_condicion(sub, es_local_fijo):
 def evaluar_linea_mercado(serie_l, serie_v, proy_tot, divisor_seg):
     if not serie_l or not serie_v or proy_tot <= 0:
         return False, 0.5, 0.0, 0.0, 0.0
-    um = math.floor(proy_tot / divisor_seg) + 0.5
-    um = max(0.5, um)
+    um = max(0.5, math.floor(proy_tot / divisor_seg) + 0.5)
     rep_l = float(np.mean([1 if x > um else 0 for x in serie_l])) * 100.0
     rep_v = float(np.mean([1 if x > um else 0 for x in serie_v])) * 100.0
     rep = (rep_l + rep_v) / 2.0
@@ -321,8 +320,8 @@ def render_card(titulo, pick, pct, estado_tipo, detalle, stake="", cuota_casa=0.
     st.markdown(html_card, unsafe_allow_html=True)
 
 st.title("🐺 LEVIATAN TLP 2027")
-st.caption("root@leviatan:~# 6 Mercados · Radar 0-0 · Auditoria")
-tab1, tab2, tab3, tab4 = st.tabs(["🔍 Buscador", "🌐 Manual", "🗂️ Base Propia", "🧪 Backtest"])
+st.caption("root@leviatan:~# 6 Mercados · Backtest 10K · Monte Carlo")
+tab1, tab2, tab3, tab4 = st.tabs(["🔍 Buscador", "🌐 Manual", "🗂️ Base Propia", "🧪 Backtest 10K"])
 
 with tab1:
     c_t1, c_t2 = st.columns([3, 1])
@@ -486,45 +485,78 @@ with tab3:
     st.download_button("⬇️ Descargar CSV", st.session_state.base_propia.to_csv(index=False).encode("utf-8"), "BASE_PROPIA.csv", "text/csv")
 
 with tab4:
-    st.subheader("🧪 Backtest Masivo")
-    liga_bt = st.selectbox("Liga:", list(LIGAS_COD.keys()), key="sel_bt")
-    n_test = st.slider("Partidos:", 50, 1000, 500, step=50)
-    if st.button("🔬 CORRER BACKTEST", type="primary", use_container_width=True):
-        cod_bt, perf_bt = LIGAS_COD[liga_bt]
-        with st.spinner("Auditando..."):
-            df_bt = cargar_csv_historico(cod_bt).dropna(subset=["HomeTeam", "AwayTeam", "FTHG", "FTAG"]).reset_index(drop=True)
-            if len(df_bt) <= 40:
-                st.warning("Pocos datos.")
-            else:
-                eval_n = min(n_test, len(df_bt) - 30)
-                inicio = len(df_bt) - eval_n
-                regs = []
+    st.subheader("🧪 Backtest 10.000 Juegos + Monte Carlo")
+    opciones_bt = ["🌍 TODAS LAS LIGAS (10.000 Partidos)"] + list(LIGAS_COD.keys())
+    liga_bt = st.selectbox("Alcance de auditoria:", opciones_bt, key="sel_bt")
+    n_test = st.slider("Partidos a auditar:", 500, 10000, 5000, step=500)
+    cuota_mc = st.number_input("Cuota promedio simulada (Banca):", 1.10, 2.00, 1.25, step=0.05)
+
+    if st.button("🔬 EJECUTAR BACKTEST + 10.000 MONTE CARLO", type="primary", use_container_width=True):
+        lista_cods = list(LIGAS_COD.values()) if "TODAS" in liga_bt else [LIGAS_COD[liga_bt]]
+        por_liga = max(40, math.ceil(n_test / len(lista_cods)))
+        regs = []
+        tot_eval = 0
+        with st.spinner("Auditando ligas reales y corriendo 10.000 simulaciones Monte Carlo..."):
+            for cod_bt, perf_bt in lista_cods:
+                if tot_eval >= n_test:
+                    break
+                df_bt = cargar_csv_historico(cod_bt).dropna(subset=["HomeTeam", "AwayTeam", "FTHG", "FTAG"]).reset_index(drop=True)
+                if len(df_bt) <= 45:
+                    continue
+                ev_l = min(por_liga, n_test - tot_eval, len(df_bt) - 35)
+                inicio = len(df_bt) - ev_l
                 for idx in range(inicio, len(df_bt)):
-                    df_pas = df_bt.iloc[max(0, idx - 160):idx]
+                    df_pas = df_bt.iloc[max(0, idx - 140):idx]
                     f = df_bt.iloc[idx]
                     loc, vis = f["HomeTeam"], f["AwayTeam"]
                     hg, ag = float(f["FTHG"]), float(f["FTAG"])
-                    c_r = (float(f["HC"]) + float(f["AC"])) if ("HC" in f and pd.notna(f["HC"])) else np.nan
                     r12 = "1" if hg > ag else ("X" if hg == ag else "2")
-                    m_s = f"{int(hg)}-{int(ag)}"
                     r = analizar_cruce_general(df_pas, df_pas, loc, vis, perf_bt, perf_bt)
                     if r["ok_g"]:
-                        regs.append({"Partido": f"{loc} vs {vis}", "Mercado": "Goles Over 1.5", "Real": m_s, "Acierto": (hg + ag) > 1.5})
-                    if r["ok_c"] and pd.notna(c_r):
-                        regs.append({"Partido": f"{loc} vs {vis}", "Mercado": f"Corners Over {r['um_c']}", "Real": f"{int(c_r)} cor", "Acierto": c_r > r["um_c"]})
+                        regs.append({"Categoria": "1. Goles Over 1.5", "Acierto": (hg + ag) > 1.5})
+                    if r["ok_c"] and ("HC" in f) and pd.notna(f["HC"]):
+                        regs.append({"Categoria": "2. Corners Over", "Acierto": (float(f["HC"]) + float(f["AC"])) > r["um_c"]})
                     if r["ok_1x"]:
-                        regs.append({"Partido": f"{loc} vs {vis}", "Mercado": f"1X ({loc})", "Real": m_s, "Acierto": r12 in ["1", "X"]})
+                        regs.append({"Categoria": "3. Doble Op. 1X", "Acierto": r12 in ["1", "X"]})
                     elif r["ok_x2"]:
-                        regs.append({"Partido": f"{loc} vs {vis}", "Mercado": f"X2 ({vis})", "Real": m_s, "Acierto": r12 in ["2", "X"]})
-                if not regs:
-                    st.info("0 aprobadas.")
-                else:
-                    df_r = pd.DataFrame(regs)
-                    cm1, cm2, cm3 = st.columns(3)
-                    cm1.metric("Evaluados", eval_n)
-                    cm2.metric("Aprobadas", len(df_r))
-                    cm3.metric("Acierto %", f"{df_r['Acierto'].mean()*100:.1f}%")
-                    res_m = df_r.groupby("Mercado")["Acierto"].agg(["count", "sum", "mean"]).reset_index()
-                    res_m["%"] = (res_m["mean"] * 100).round(1)
-                    res_m.columns = ["Mercado", "Jug", "Ok", "Med", "%"]
-                    st.dataframe(res_m[["Mercado", "Jug", "Ok", "%"]], use_container_width=True)
+                        regs.append({"Categoria": "3. Doble Op. X2", "Acierto": r12 in ["2", "X"]})
+                    if r["ok_rem"] and ("HS" in f) and pd.notna(f["HS"]):
+                        regs.append({"Categoria": "4. Remates Over", "Acierto": (float(f["HS"]) + float(f["AS"])) > r["um_rem"]})
+                    if r["ok_sot"] and ("HST" in f) and pd.notna(f["HST"]):
+                        regs.append({"Categoria": "5. Tiros al Arco (SOT)", "Acierto": (float(f["HST"]) + float(f["AST"])) > r["um_sot"]})
+                    if r["ok_tar"] and ("HY" in f) and pd.notna(f["HY"]):
+                        regs.append({"Categoria": "6. Tarjetas Over", "Acierto": (float(f["HY"]) + float(f["AY"])) > r["um_tar"]})
+                tot_eval += ev_l
+
+        if not regs:
+            st.info("Sin selecciones aprobadas en este tramo.")
+        else:
+            df_r = pd.DataFrame(regs)
+            p_win = float(df_r["Acierto"].mean())
+            cm1, cm2, cm3 = st.columns(3)
+            cm1.metric("Partidos Reales", tot_eval)
+            cm2.metric("Aprobadas (6 Merc.)", len(df_r))
+            cm3.metric("Efectividad Real", f"{p_win * 100.0:.1f}%")
+
+            res_m = df_r.groupby("Categoria")["Acierto"].agg(["count", "sum", "mean"]).reset_index()
+            res_m["Acierto %"] = (res_m["mean"] * 100.0).round(1)
+            res_m.columns = ["Mercado", "Jugadas", "Aciertos", "Media", "Acierto %"]
+            st.dataframe(res_m[["Mercado", "Jugadas", "Aciertos", "Acierto %"]], use_container_width=True)
+
+            st.markdown("### 🎲 Simulación Monte Carlo de Banca (10.000 Escenarios × 100 Jugadas)")
+            rng = np.random.default_rng(42)
+            sims = rng.random((10000, 100)) < p_win
+            banca = np.ones(10000) * 100.0
+            max_racha_roja = np.zeros(10000)
+            racha_actual = np.zeros(10000)
+            for j in range(100):
+                gano = sims[:, j]
+                stake = banca * 0.03
+                banca = np.where(gano, banca + stake * (cuota_mc - 1.0), banca - stake)
+                racha_actual = np.where(gano, 0, racha_actual + 1)
+                max_racha_roja = np.maximum(max_racha_roja, racha_actual)
+
+            mc1, mc2, mc3 = st.columns(3)
+            mc1.metric("Banca Final Mediana", f"${np.median(banca):.0f}", f"+{np.median(banca)-100:.0f}% (Base $100)")
+            mc2.metric("Peor Racha Rojas (P95)", f"{int(np.percentile(max_racha_roja, 95))} seguidas", "En 10.000 sims")
+            mc3.metric("Prob. Ganar Plata", f"{np.mean(banca > 100.0) * 100.0:.1f}%", f"Ruina: {np.mean(banca < 20.0)*100:.1f}%")
