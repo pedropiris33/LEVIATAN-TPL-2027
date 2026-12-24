@@ -59,6 +59,10 @@ COLORES_EQUIPOS = {
     "galatasaray": ("#A90432", "#FDB912"),
     "fenerbahce": ("#FFED00", "#002D72"),
     "besiktas": ("#FFFFFF", "#000000"),
+    "hull": ("#F5A12D", "#000000"),
+    "leicester": ("#003090", "#FDBE11"),
+    "leeds": ("#FFFFFF", "#1D428A"),
+    "norwich": ("#FFF200", "#00A650"),
 }
 
 CODIGOS = [
@@ -189,6 +193,12 @@ def buscar_equipo_global(db, texto):
         for e in info["df"]["HomeTeam"].dropna().unique():
             if q in str(e).lower():
                 return (e, cod, info["nombre"], info["perfil"], info["df"])
+    primera = q.split()[0]
+    if len(primera) >= 4:
+        for cod, info in db.items():
+            for e in info["df"]["HomeTeam"].dropna().unique():
+                if primera in str(e).lower():
+                    return (e, cod, info["nombre"], info["perfil"], info["df"])
     return None
 
 def time_decay_anti_inflacion(serie, default_val=0.0, podar_max=None):
@@ -210,24 +220,31 @@ def calibrar(val, media_liga):
     return (val * 0.80) + (media_liga * 0.20)
 
 def matriz_poisson_dc(lam_l, lam_v, rho=-0.10):
-    p_1, p_x, p_2, p_o15, p_o25, p_btts = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+    p_1, p_x, p_2, p_o05, p_o15, p_o25, p_00 = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
     for i in range(7):
         for j in range(7):
             prob = ((lam_l ** i) * math.exp(-lam_l) / math.factorial(i)) * ((lam_v ** j) * math.exp(-lam_v) / math.factorial(j))
-            if i == 0 and j == 0: prob *= max(0.0, 1.0 - lam_l * lam_v * rho)
+            if i == 0 and j == 0:
+                prob *= max(0.0, 1.0 - lam_l * lam_v * rho)
+                p_00 = prob
             elif i == 1 and j == 0: prob *= max(0.0, 1.0 + lam_v * rho)
             elif i == 0 and j == 1: prob *= max(0.0, 1.0 + lam_l * rho)
             elif i == 1 and j == 1: prob *= max(0.0, 1.0 - rho)
             if i > j: p_1 += prob
             elif i == j: p_x += prob
             else: p_2 += prob
+            if (i + j) >= 1: p_o05 += prob
             if (i + j) >= 2: p_o15 += prob
             if (i + j) >= 3: p_o25 += prob
-            if i >= 1 and j >= 1: p_btts += prob
     tot = p_1 + p_x + p_2
     if tot > 0:
         p_1 /= tot; p_x /= tot; p_2 /= tot
-    return {"p1": p_1 * 100.0, "px": p_x * 100.0, "p2": p_2 * 100.0, "p1x": (p_1 + p_x) * 100.0, "px2": (p_2 + p_x) * 100.0, "po15": p_o15 * 100.0, "po25": p_o25 * 100.0, "pbtts": p_btts * 100.0}
+    return {
+        "p1": p_1 * 100.0, "px": p_x * 100.0, "p2": p_2 * 100.0,
+        "p1x": (p_1 + p_x) * 100.0, "px2": (p_2 + p_x) * 100.0,
+        "po05": p_o05 * 100.0, "po15": p_o15 * 100.0, "po25": p_o25 * 100.0,
+        "p00": p_00 * 100.0
+    }
 
 def simulacion_montecarlo(lam_l, lam_v, cor_tot, vol_cor, um_c, n_sims=10000):
     rng = np.random.default_rng(42)
