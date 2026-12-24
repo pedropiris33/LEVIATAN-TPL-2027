@@ -467,3 +467,120 @@ with tab1:
             nueva = pd.DataFrame([{"Fecha": ua["fecha"], "Liga": ua["liga"], "Partido": ua["partido"], "Seleccion": sel_f, "XI_Guardado": xi_str, "Marcador": "-", "Estado": "PENDIENTE"}])
             st.session_state.base_propia = pd.concat([nueva, st.session_state.base_propia], ignore_index=True)
             st.success(f"Guardado: {ua['partido']} -> {sel_f}")
+with tab2:
+    st.subheader("Calculadora Ficha Web")
+    liga_w = st.text_input("Liga:", "Primera_C_ARG")
+    eq_l_w = st.text_input("Local:", "Yupanqui")
+    eq_v_w = st.text_input("Visita:", "Barracas")
+    perfil_w = st.selectbox("Perfil:", ["C", "B", "A"])
+    c_w1, c_w2 = st.columns(2)
+    gfl_w = c_w1.number_input("GF Local:", 0.0, 5.0, 1.10)
+    gcl_w = c_w1.number_input("GC Local:", 0.0, 5.0, 1.15)
+    cl_w = c_w1.number_input("Cor Local:", 0.0, 15.0, 4.5)
+    gfv_w = c_w2.number_input("GF Visita:", 0.0, 5.0, 0.90)
+    gcv_w = c_w2.number_input("GC Visita:", 0.0, 5.0, 1.30)
+    cv_w = c_w2.number_input("Cor Visita:", 0.0, 15.0, 4.1)
+    if st.button("⚡ Calcular Ficha"):
+        pw = PERFILES[perfil_w]
+        gl_p = (calibrar(gfl_w, pw["g"]) * calibrar(gcv_w, pw["g"])) / pw["g"]
+        gv_p = (calibrar(gfv_w, pw["g"]) * calibrar(gcl_w, pw["g"])) / pw["g"]
+        mp_w = matriz_poisson_dc(gl_p, gv_p)
+        ct_p = calibrar(cl_w, pw["c"]) + calibrar(cv_w, pw["c"])
+        res_m = f"1X: {mp_w['p1x']:.0f}% | O1.5: {mp_w['po15']:.0f}% | Cor: {ct_p:.1f}"
+        st.session_state["ultima_manual"] = {"liga": liga_w, "partido": f"{eq_l_w} vs {eq_v_w}", "resumen": res_m}
+        st.success(f"{eq_l_w} vs {eq_v_w}: Goles {gl_p+gv_p:.2f} | {res_m}")
+    if "ultima_manual" in st.session_state:
+        um = st.session_state["ultima_manual"]
+        pick_m = st.text_input("Linea apostada:", um["resumen"])
+        if st.button("✅ APOSTADO — GUARDAR MANUAL", use_container_width=True):
+            hoy_s = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3))).strftime("%Y-%m-%d")
+            nueva_m = pd.DataFrame([{"Fecha": hoy_s, "Liga": um["liga"], "Partido": um["partido"], "Seleccion": pick_m, "XI_Guardado": "Manual", "Marcador": "-", "Estado": "PENDIENTE"}])
+            st.session_state.base_propia = pd.concat([nueva_m, st.session_state.base_propia], ignore_index=True)
+            st.success(f"Guardado: {um['partido']}")
+
+with tab3:
+    st.subheader("🧠 Auto-Aprendizaje & Base Propia")
+    up_csv = st.file_uploader("📤 Cargar CSV Historico para entrenar IA:", type=["csv"])
+    if up_csv is not None:
+        st.session_state.base_propia = pd.read_csv(up_csv)
+        st.success("Memoria cargada.")
+    df_bp = st.session_state.base_propia
+    cerradas = df_bp[df_bp["Estado"].isin(["VERDE", "ROJO"])]
+    verdes = len(df_bp[df_bp["Estado"] == "VERDE"])
+    b1, b2, b3 = st.columns(3)
+    b1.metric("Cerradas", len(cerradas))
+    b2.metric("Verdes", verdes)
+    b3.metric("Acierto %", f"{(verdes / len(cerradas) * 100.0) if len(cerradas) > 0 else 0.0:.1f}%")
+    st.dataframe(df_bp, use_container_width=True)
+    if len(df_bp) > 0:
+        opts = [f"{i} | {r['Partido']} ({r['Seleccion']})" for i, r in df_bp.iterrows()]
+        sel_a = st.selectbox("Partido a liquidar:", opts)
+        idx_a = int(sel_a.split(" | ")[0])
+        ca1, ca2 = st.columns(2)
+        marc_a = ca1.text_input("Marcador:", df_bp.loc[idx_a, "Marcador"])
+        est_a = ca2.selectbox("Estado:", ["VERDE", "ROJO", "PENDIENTE"])
+        if st.button("✅ LIQUIDAR Y ENTRENAR IA", type="primary", use_container_width=True):
+            st.session_state.base_propia.loc[idx_a, "Marcador"] = marc_a
+            st.session_state.base_propia.loc[idx_a, "Estado"] = est_a
+            st.rerun()
+    st.download_button("⬇️ Descargar CSV Memoria", st.session_state.base_propia.to_csv(index=False).encode("utf-8"), "BASE_PROPIA.csv", "text/csv")
+
+with tab4:
+    st.subheader("🧪 Backtest 10.000 Juegos + Monte Carlo")
+    opciones_bt = ["🌍 TODAS LAS LIGAS (10.000 Partidos)"] + list(LIGAS_COD.keys())
+    liga_bt = st.selectbox("Alcance:", opciones_bt, key="sel_bt")
+    n_test = st.slider("Partidos:", 500, 10000, 5000, step=500)
+    cuota_mc = st.number_input("Cuota promedio simulada:", 1.10, 2.00, 1.35, step=0.05)
+    if st.button("🔬 EJECUTAR BACKTEST + 10.000 MONTE CARLO", type="primary", use_container_width=True):
+        lista_cods = list(LIGAS_COD.values()) if "TODAS" in liga_bt else [LIGAS_COD[liga_bt]]
+        por_liga = max(40, math.ceil(n_test / len(lista_cods)))
+        regs, tot_eval = [], 0
+        with st.spinner("Auditando ligas reales y 10.000 simulaciones..."):
+            for cod_bt, perf_bt in lista_cods:
+                if tot_eval >= n_test: break
+                df_bt = cargar_csv_historico(cod_bt).dropna(subset=["HomeTeam", "AwayTeam", "FTHG", "FTAG"]).reset_index(drop=True)
+                if len(df_bt) <= 45: continue
+                ev_l = min(por_liga, n_test - tot_eval, len(df_bt) - 35)
+                inicio = len(df_bt) - ev_l
+                for idx in range(inicio, len(df_bt)):
+                    df_pas = df_bt.iloc[max(0, idx - 140):idx]
+                    f = df_bt.iloc[idx]
+                    loc, vis = f["HomeTeam"], f["AwayTeam"]
+                    hg, ag = float(f["FTHG"]), float(f["FTAG"])
+                    r12 = "1" if hg > ag else ("X" if hg == ag else "2")
+                    r = analizar_cruce_general(df_pas, df_pas, loc, vis, perf_bt, perf_bt)
+                    if r["ok_g"]: regs.append({"Categoria": "1. Goles Over 1.5", "Acierto": (hg + ag) > 1.5})
+                    if r["ok_c"] and ("HC" in f) and pd.notna(f["HC"]): regs.append({"Categoria": "2. Corners Over", "Acierto": (float(f["HC"]) + float(f["AC"])) > r["um_c"]})
+                    if r["ok_1x"]: regs.append({"Categoria": "3. Doble Op. 1X", "Acierto": r12 in ["1", "X"]})
+                    elif r["ok_x2"]: regs.append({"Categoria": "3. Doble Op. X2", "Acierto": r12 in ["2", "X"]})
+                    if r["ok_rem"] and ("HS" in f) and pd.notna(f["HS"]): regs.append({"Categoria": "4. Remates Over", "Acierto": (float(f["HS"]) + float(f["AS"])) > r["um_rem"]})
+                    if r["ok_sot"] and ("HST" in f) and pd.notna(f["HST"]): regs.append({"Categoria": "5. Tiros al Arco (SOT)", "Acierto": (float(f["HST"]) + float(f["AST"])) > r["um_sot"]})
+                    if r["ok_tar"] and ("HY" in f) and pd.notna(f["HY"]): regs.append({"Categoria": "6. Tarjetas Over", "Acierto": (float(f["HY"]) + float(f["AY"])) > r["um_tar"]})
+                tot_eval += ev_l
+        if not regs: st.info("Sin aprobadas.")
+        else:
+            df_r = pd.DataFrame(regs)
+            p_win = float(df_r["Acierto"].mean())
+            cm1, cm2, cm3 = st.columns(3)
+            cm1.metric("Partidos Reales", tot_eval)
+            cm2.metric("Aprobadas", len(df_r))
+            cm3.metric("Efectividad", f"{p_win*100:.1f}%")
+            res_m = df_r.groupby("Categoria")["Acierto"].agg(["count", "sum", "mean"]).reset_index()
+            res_m["Acierto %"] = (res_m["mean"] * 100).round(1)
+            res_m.columns = ["Mercado", "Jugadas", "Aciertos", "Media", "Acierto %"]
+            st.dataframe(res_m[["Mercado", "Jugadas", "Aciertos", "Acierto %"]], use_container_width=True)
+            rng = np.random.default_rng(42)
+            sims = rng.random((10000, 100)) < p_win
+            banca = np.ones(10000) * 100.0
+            max_r = np.zeros(10000)
+            r_act = np.zeros(10000)
+            for j in range(100):
+                g = sims[:, j]
+                stk = banca * 0.03
+                banca = np.where(g, banca + stk * (cuota_mc - 1.0), banca - stk)
+                r_act = np.where(g, 0, r_act + 1)
+                max_r = np.maximum(max_r, r_act)
+            mc1, mc2, mc3 = st.columns(3)
+            mc1.metric("Banca Final Mediana", f"${np.median(banca):.0f}", f"+{np.median(banca)-100:.0f}%")
+            mc2.metric("Peor Racha (P95)", f"{int(np.percentile(max_r, 95))} rojas", "10.000 sims")
+            mc3.metric("Prob. Ganar", f"{np.mean(banca > 100.0)*100:.1f}%", f"Ruina: {np.mean(banca < 20.0)*100:.1f}%")
