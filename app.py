@@ -6,62 +6,23 @@ import datetime
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 from motor import (
-    CODIGOS, LIGAS_COD, PERFILES,
-    obtener_colores_camiseta, cargar_todas_las_ligas,
-    cargar_csv_historico, buscar_xi_arbitro_espn,
-    buscar_equipo_global, time_decay_anti_inflacion,
-    calibrar, matriz_poisson_dc, simulacion_montecarlo
+    LIGAS_COD, PERFILES, obtener_colores_camiseta,
+    cargar_todas_las_ligas, cargar_csv_historico,
+    buscar_xi_arbitro_espn, buscar_equipo_global,
+    time_decay_anti_inflacion, calibrar,
+    matriz_poisson_dc, simulacion_montecarlo
 )
 
-st.set_page_config(
-    page_title="LEVIATAN TLP 2027",
-    page_icon="🐺",
-    layout="centered"
-)
+st.set_page_config(page_title="LEVIATAN TLP 2027", page_icon="🐺", layout="centered")
 
-CSS_APP = """
+st.markdown("""
 <style>
-.stApp {
-    background-color: #000000;
-    font-family: 'Courier New', monospace;
-    color: #e5e7eb;
-}
-h1, h2, h3, p, label, .stMarkdown, button {
-    font-family: 'Courier New', monospace !important;
-    color: #e5e7eb !important;
-}
-.match-banner {
-    background: #0d1117;
-    border: 1px solid #334155;
-    border-radius: 10px;
-    padding: 14px;
-    text-align: center;
-    margin-bottom: 14px;
-}
-.card-ok {
-    background-color: #050a07;
-    border-radius: 6px;
-    padding: 12px 16px;
-    margin-bottom: 4px;
-    border: 1px solid #00ff41;
-    border-left: 6px solid #00ff41;
-}
-.card-warn {
-    background-color: #120d03;
-    border-radius: 6px;
-    padding: 12px 16px;
-    margin-bottom: 4px;
-    border: 1px solid #f59e0b;
-    border-left: 6px solid #f59e0b;
-}
-.card-no {
-    background-color: #0c0406;
-    border-radius: 6px;
-    padding: 12px 16px;
-    margin-bottom: 4px;
-    border: 1px solid #7f1d1d;
-    border-left: 6px solid #ff2a55;
-}
+.stApp { background-color: #000000; font-family: 'Courier New', monospace; color: #e5e7eb; }
+h1, h2, h3, p, label, .stMarkdown, button { font-family: 'Courier New', monospace !important; color: #e5e7eb !important; }
+.match-banner { background: #0d1117; border: 1px solid #334155; border-radius: 10px; padding: 14px; text-align: center; margin-bottom: 14px; }
+.card-ok { background-color: #050a07; border-radius: 6px; padding: 12px 16px; margin-bottom: 4px; border: 1px solid #00ff41; border-left: 6px solid #00ff41; }
+.card-warn { background-color: #120d03; border-radius: 6px; padding: 12px 16px; margin-bottom: 4px; border: 1px solid #f59e0b; border-left: 6px solid #f59e0b; }
+.card-no { background-color: #0c0406; border-radius: 6px; padding: 12px 16px; margin-bottom: 4px; border: 1px solid #7f1d1d; border-left: 6px solid #ff2a55; }
 .card-title { font-size: 11px; font-weight: 700; color: #9ca3af; text-transform: uppercase; }
 .card-row { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
 .card-pick-ok { font-size: 18px; font-weight: 800; color: #00ff41; }
@@ -76,8 +37,7 @@ h1, h2, h3, p, label, .stMarkdown, button {
 .badge-warn { color: #fbbf24; border: 1px solid #fbbf24; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; }
 .badge-no { color: #ff2a55; border: 1px solid #ff2a55; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; }
 </style>
-"""
-st.markdown(CSS_APP, unsafe_allow_html=True)
+""", unsafe_allow_html=True)
 
 if "base_propia" not in st.session_state:
     st.session_state.base_propia = pd.DataFrame([
@@ -85,190 +45,115 @@ if "base_propia" not in st.session_state:
         {"Fecha": "2026-12-23", "Liga": "Escocia_Champ", "Partido": "Ayr United vs Morton", "Seleccion": "1X Ayr United", "XI_Guardado": "Manual", "Marcador": "1-0", "Estado": "VERDE"},
     ])
 
+def calcular_auto_aprendizaje(df_bp):
+    ajustes = {"Goles": 0.0, "Corners": 0.0, "1X2": 0.0, "Remates": 0.0, "SOT": 0.0, "Tarjetas": 0.0}
+    resumen = {}
+    cerr = df_bp[df_bp["Estado"].isin(["VERDE", "ROJO"])]
+    mapa = {"Goles": "Goles", "Corners": "Corners", "1X": "1X2", "X2": "1X2", "Remates": "Remates", "Arco": "SOT", "Tarjetas": "Tarjetas"}
+    for clave, cat in mapa.items():
+        sub = cerr[cerr["Seleccion"].str.contains(clave, case=False, na=False)]
+        if len(sub) >= 3:
+            tasa = (sub["Estado"] == "VERDE").mean() * 100.0
+            resumen[cat] = f"{tasa:.0f}% ({len(sub)}j)"
+            if tasa < 78.0: ajustes[cat] = 4.0
+    return ajustes, resumen
+
 def extraer_condicion(sub, es_local_fijo):
-    gf, gc, rf, rc, sf, sc = [], [], [], [], [], []
-    cf, cc, tf, tc, ff, pts = [], [], [], [], [], []
+    gf, gc, rf, rc, sf, sc, cf, cc, tf, tc, ff, pts = [], [], [], [], [], [], [], [], [], [], [], []
     for _, r in sub.iterrows():
         g_f = float(r["FTHG"] if es_local_fijo else r["FTAG"])
         g_c = float(r["FTAG"] if es_local_fijo else r["FTHG"])
-        gf.append(g_f)
-        gc.append(g_c)
-        pts.append(3.0 if g_f > g_c else (1.0 if g_f == g_c else 0.0))
-        if "HS" in r and pd.notna(r["HS"]):
-            rf.append(float(r["HS"] if es_local_fijo else r["AS"]))
-            rc.append(float(r["AS"] if es_local_fijo else r["HS"]))
-        if "HST" in r and pd.notna(r["HST"]):
-            sf.append(float(r["HST"] if es_local_fijo else r["AST"]))
-            sc.append(float(r["AST"] if es_local_fijo else r["HST"]))
-        if "HC" in r and pd.notna(r["HC"]):
-            cf.append(float(r["HC"] if es_local_fijo else r["AC"]))
-            cc.append(float(r["AC"] if es_local_fijo else r["HC"]))
-        if "HY" in r and pd.notna(r["HY"]):
-            tf.append(float(r["HY"] if es_local_fijo else r["AY"]))
-            tc.append(float(r["AY"] if es_local_fijo else r["HY"]))
-        if "HF" in r and pd.notna(r["HF"]):
-            ff.append(float(r["HF"] if es_local_fijo else r["AF"]))
-    return {
-        "gf": gf, "gc": gc, "rf": rf, "rc": rc,
-        "sf": sf, "sc": sc, "cf": cf, "cc": cc,
-        "tf": tf, "tc": tc, "ff": ff, "pts": pts
-    }
+        gf.append(g_f); gc.append(g_c); pts.append(3.0 if g_f > g_c else (1.0 if g_f == g_c else 0.0))
+        if "HS" in r and pd.notna(r["HS"]): rf.append(float(r["HS"] if es_local_fijo else r["AS"])); rc.append(float(r["AS"] if es_local_fijo else r["HS"]))
+        if "HST" in r and pd.notna(r["HST"]): sf.append(float(r["HST"] if es_local_fijo else r["AST"])); sc.append(float(r["AST"] if es_local_fijo else r["HST"]))
+        if "HC" in r and pd.notna(r["HC"]): cf.append(float(r["HC"] if es_local_fijo else r["AC"])); cc.append(float(r["AC"] if es_local_fijo else r["HC"]))
+        if "HY" in r and pd.notna(r["HY"]): tf.append(float(r["HY"] if es_local_fijo else r["AY"])); tc.append(float(r["AY"] if es_local_fijo else r["HY"]))
+        if "HF" in r and pd.notna(r["HF"]): ff.append(float(r["HF"] if es_local_fijo else r["AF"]))
+    return {"gf": gf, "gc": gc, "rf": rf, "rc": rc, "sf": sf, "sc": sc, "cf": cf, "cc": cc, "tf": tf, "tc": tc, "ff": ff, "pts": pts}
 
-def evaluar_linea_mercado(serie_l, serie_v, proy_tot, divisor_seg):
-    if not serie_l or not serie_v or proy_tot <= 0:
-        return False, 0.5, 0.0, 0.0, 0.0
-    um = max(0.5, math.floor(proy_tot / divisor_seg) + 0.5)
-    rep_l = float(np.mean([1 if x > um else 0 for x in serie_l])) * 100.0
-    rep_v = float(np.mean([1 if x > um else 0 for x in serie_v])) * 100.0
-    rep = (rep_l + rep_v) / 2.0
-    ok = (rep_l >= 75.0) and (rep_v >= 75.0) and (rep >= 80.0)
-    return ok, um, rep, rep_l, rep_v
+def evaluar_linea(serie_l, serie_v, proy_tot, div_seg, bonus=0.0):
+    if not serie_l or not serie_v or proy_tot <= 0: return False, 0.5, 0.0, 0.0, 0.0
+    um = max(0.5, math.floor(proy_tot / div_seg) + 0.5)
+    rl = float(np.mean([1 if x > um else 0 for x in serie_l])) * 100.0
+    rv = float(np.mean([1 if x > um else 0 for x in serie_v])) * 100.0
+    rep = (rl + rv) / 2.0
+    return (rl >= 75.0) and (rv >= 75.0) and (rep >= (80.0 + bonus)), um, rep, rl, rv
 
-def analizar_cruce_general(df_l, df_v, local, visita, perf_l, perf_v, contexto="Liga Normal", bajas_fav=0, alineacion="XI Titular", arbitro="Normal"):
-    pl, pv = PERFILES[perf_l], PERFILES[perf_v]
-    p_avg = {k: (pl[k] + pv[k]) / 2.0 for k in pl}
-    sub_l = df_l[df_l["HomeTeam"] == local].tail(8)
-    sub_v = df_v[df_v["AwayTeam"] == visita].tail(8)
-    if len(sub_l) < 4:
-        sub_l = df_l[(df_l["HomeTeam"] == local) | (df_l["AwayTeam"] == local)].tail(8)
-    if len(sub_v) < 4:
-        sub_v = df_v[(df_v["HomeTeam"] == visita) | (df_v["AwayTeam"] == visita)].tail(8)
-    dl = extraer_condicion(sub_l, True)
-    dv = extraer_condicion(sub_v, False)
+def analizar_cruce_general(df_l, df_v, local, visita, perf_l, perf_v, contexto="Liga Normal", bajas_fav=0, alineacion="XI Titular", arbitro="Normal", ajustes=None):
+    if ajustes is None: ajustes = {"Goles": 0.0, "Corners": 0.0, "1X2": 0.0, "Remates": 0.0, "SOT": 0.0, "Tarjetas": 0.0}
+    pl, pv = PERFILES[perf_l], PERFILES[perf_v]; p_avg = {k: (pl[k] + pv[k]) / 2.0 for k in pl}
+    sub_l = df_l[df_l["HomeTeam"] == local].tail(8); sub_v = df_v[df_v["AwayTeam"] == visita].tail(8)
+    if len(sub_l) < 4: sub_l = df_l[(df_l["HomeTeam"] == local) | (df_l["AwayTeam"] == local)].tail(8)
+    if len(sub_v) < 4: sub_v = df_v[(df_v["HomeTeam"] == visita) | (df_v["AwayTeam"] == visita)].tail(8)
+    dl, dv = extraer_condicion(sub_l, True), extraer_condicion(sub_v, False)
 
-    gf_l, _, _ = time_decay_anti_inflacion(dl["gf"], pl["g"], 3)
-    gc_l, _, _ = time_decay_anti_inflacion(dl["gc"], pl["g"], 3)
-    gf_v, _, _ = time_decay_anti_inflacion(dv["gf"], pv["g"], 3)
-    gc_v, _, _ = time_decay_anti_inflacion(dv["gc"], pv["g"], 3)
+    gf_l, _, _ = time_decay_anti_inflacion(dl["gf"], pl["g"], 3); gc_l, _, _ = time_decay_anti_inflacion(dl["gc"], pl["g"], 3)
+    gf_v, _, _ = time_decay_anti_inflacion(dv["gf"], pv["g"], 3); gc_v, _, _ = time_decay_anti_inflacion(dv["gc"], pv["g"], 3)
     lam_l = (calibrar(gf_l, pl["g"]) * calibrar(gc_v, pv["g"])) / p_avg["g"]
     lam_v = (calibrar(gf_v, pv["g"]) * calibrar(gc_l, pl["g"])) / p_avg["g"]
-    if "Final" in contexto:
-        lam_l *= 0.80
-        lam_v *= 0.80
-    if "Rotacion" in alineacion:
-        lam_l *= 0.88
-        lam_v *= 0.88
-    elif "Bajas" in alineacion:
-        lam_l *= 1.12
-        lam_v *= 1.12
-
+    if "Final" in contexto: lam_l *= 0.80; lam_v *= 0.80
+    if "Rotacion" in alineacion: lam_l *= 0.88; lam_v *= 0.88
+    elif "Bajas" in alineacion: lam_l *= 1.12; lam_v *= 1.12
     mp = matriz_poisson_dc(lam_l, lam_v, -0.10)
-    mp["p00"] = mp.get("p00", math.exp(-(lam_l + lam_v)) * 100.0)
-    mp["po05"] = mp.get("po05", 100.0 - mp["p00"])
+    mp["p00"] = mp.get("p00", math.exp(-(lam_l + lam_v)) * 100.0); mp["po05"] = mp.get("po05", 100.0 - mp["p00"])
 
-    ff_l, _, _ = time_decay_anti_inflacion(dl["ff"], pl["f"])
-    ff_v, _, _ = time_decay_anti_inflacion(dv["ff"], pv["f"])
-    fal_tot = calibrar(ff_l, pl["f"]) + calibrar(ff_v, pv["f"])
-    factor_pace = (0.90 if fal_tot > 27.0 else 1.0) * (1.05 if "Permisivo" in arbitro else 1.0)
-
-    rf_l, _, _ = time_decay_anti_inflacion(dl["rf"], pl["r"])
-    rc_l, _, _ = time_decay_anti_inflacion(dl["rc"], pl["r"])
-    rf_v, _, _ = time_decay_anti_inflacion(dv["rf"], pv["r"])
-    rc_v, _, _ = time_decay_anti_inflacion(dv["rc"], pv["r"])
-    r1 = (calibrar(rf_l, pl["r"]) * calibrar(rc_v, pv["r"])) / p_avg["r"]
-    r2 = (calibrar(rf_v, pv["r"]) * calibrar(rc_l, pl["r"])) / p_avg["r"]
-    rem_tot = (r1 + r2) * factor_pace
-
-    sf_l, _, _ = time_decay_anti_inflacion(dl["sf"], pl["sot"])
-    sc_l, _, _ = time_decay_anti_inflacion(dl["sc"], pl["sot"])
-    sf_v, _, _ = time_decay_anti_inflacion(dv["sf"], pv["sot"])
-    sc_v, _, _ = time_decay_anti_inflacion(dv["sc"], pv["sot"])
-    sot_l = (calibrar(sf_l, pl["sot"]) * calibrar(sc_v, pv["sot"])) / p_avg["sot"]
-    sot_v = (calibrar(sf_v, pv["sot"]) * calibrar(sc_l, pl["sot"])) / p_avg["sot"]
-    sot_tot = (sot_l + sot_v) * factor_pace
-
-    cf_l, std_cl, _ = time_decay_anti_inflacion(dl["cf"], pl["c"])
-    cc_l, _, _ = time_decay_anti_inflacion(dl["cc"], pl["c"])
-    cf_v, std_cv, _ = time_decay_anti_inflacion(dv["cf"], pv["c"])
-    cc_v, _, _ = time_decay_anti_inflacion(dv["cc"], pv["c"])
+    ff_l, _, _ = time_decay_anti_inflacion(dl["ff"], pl["f"]); ff_v, _, _ = time_decay_anti_inflacion(dv["ff"], pv["f"])
+    f_pace = (0.90 if (calibrar(ff_l, pl["f"]) + calibrar(ff_v, pv["f"])) > 27.0 else 1.0) * (1.05 if "Permisivo" in arbitro else 1.0)
+    rf_l, _, _ = time_decay_anti_inflacion(dl["rf"], pl["r"]); rc_l, _, _ = time_decay_anti_inflacion(dl["rc"], pl["r"])
+    rf_v, _, _ = time_decay_anti_inflacion(dv["rf"], pv["r"]); rc_v, _, _ = time_decay_anti_inflacion(dv["rc"], pv["r"])
+    rem_tot = (((calibrar(rf_l, pl["r"]) * calibrar(rc_v, pv["r"])) / p_avg["r"]) + ((calibrar(rf_v, pv["r"]) * calibrar(rc_l, pl["r"])) / p_avg["r"])) * f_pace
+    sf_l, _, _ = time_decay_anti_inflacion(dl["sf"], pl["sot"]); sc_l, _, _ = time_decay_anti_inflacion(dl["sc"], pl["sot"])
+    sf_v, _, _ = time_decay_anti_inflacion(dv["sf"], pv["sot"]); sc_v, _, _ = time_decay_anti_inflacion(dv["sc"], pv["sot"])
+    sot_l = (calibrar(sf_l, pl["sot"]) * calibrar(sc_v, pv["sot"])) / p_avg["sot"]; sot_v = (calibrar(sf_v, pv["sot"]) * calibrar(sc_l, pl["sot"])) / p_avg["sot"]
+    sot_tot = (sot_l + sot_v) * f_pace
+    cf_l, std_cl, _ = time_decay_anti_inflacion(dl["cf"], pl["c"]); cc_l, _, _ = time_decay_anti_inflacion(dl["cc"], pl["c"])
+    cf_v, std_cv, _ = time_decay_anti_inflacion(dv["cf"], pv["c"]); cc_v, _, _ = time_decay_anti_inflacion(dv["cc"], pv["c"])
     vol_cor = (std_cl + std_cv) / 2.0
-    if "Asedio" in contexto:
-        cor_tot = ((cf_l + cc_v + cf_v + cc_l) / 2.0) * factor_pace
-    else:
-        c1 = (calibrar(cf_l, pl["c"]) * calibrar(cc_v, pv["c"])) / p_avg["c"]
-        c2 = (calibrar(cf_v, pv["c"]) * calibrar(cc_l, pl["c"])) / p_avg["c"]
-        cor_tot = (c1 + c2) * factor_pace
-
-    tf_l, _, _ = time_decay_anti_inflacion(dl["tf"], pl["t"])
-    tf_v, _, _ = time_decay_anti_inflacion(dv["tf"], pv["t"])
+    cor_tot = (((cf_l + cc_v + cf_v + cc_l) / 2.0) if "Asedio" in contexto else (((calibrar(cf_l, pl["c"]) * calibrar(cc_v, pv["c"])) / p_avg["c"]) + ((calibrar(cf_v, pv["c"]) * calibrar(cc_l, pl["c"])) / p_avg["c"]))) * f_pace
+    tf_l, _, _ = time_decay_anti_inflacion(dl["tf"], pl["t"]); tf_v, _, _ = time_decay_anti_inflacion(dv["tf"], pv["t"])
     tar_tot = (calibrar(tf_l, pl["t"]) + calibrar(tf_v, pv["t"])) * (1.25 if "Tarjetero" in arbitro else 1.0)
 
-    ipa_l = (sot_l + (cf_l * 0.25) + ((sot_l / max(rf_l, 1.0)) * 2.0) + sc_v) / 2.0
-    ipa_v = (sot_v + (cf_v * 0.25) + ((sot_v / max(rf_v, 1.0)) * 2.0) + sc_l) / 2.0
-    ica_l = ((sot_l / max(rf_l, 1.0)) * 50.0) + ((lam_l / max(sot_l, 0.5)) * 50.0)
-    ica_v = ((sot_v / max(rf_v, 1.0)) * 50.0) + ((lam_v / max(sot_v, 0.5)) * 50.0)
-
-    pts_l = float(np.mean(dl["pts"])) if dl["pts"] else 1.5
-    pts_v = float(np.mean(dv["pts"])) if dv["pts"] else 1.5
+    ipa_l = (sot_l + (cf_l * 0.25) + ((sot_l / max(rf_l, 1.0)) * 2.0) + sc_v) / 2.0; ipa_v = (sot_v + (cf_v * 0.25) + ((sot_v / max(rf_v, 1.0)) * 2.0) + sc_l) / 2.0
+    ica_l = ((sot_l / max(rf_l, 1.0)) * 50.0) + ((lam_l / max(sot_l, 0.5)) * 50.0); ica_v = ((sot_v / max(rf_v, 1.0)) * 50.0) + ((lam_v / max(sot_v, 0.5)) * 50.0)
+    pts_l = float(np.mean(dl["pts"])) if dl["pts"] else 1.5; pts_v = float(np.mean(dv["pts"])) if dv["pts"] else 1.5
     tend_l = (float(np.mean(dl["pts"][-3:])) * 2.0 + pts_l) / 3.0 if len(dl["pts"]) >= 3 else pts_l
     tend_v = (float(np.mean(dv["pts"][-3:])) * 2.0 + pts_v) / 3.0 if len(dv["pts"]) >= 3 else pts_v
     ifr_l = min(100.0, max(0.0, (pts_l / 3.0 * 35.0) + (tend_l / 3.0 * 30.0) + 10.0 + (min(ipa_l, 10.0) / 10.0 * 15.0)))
     ifr_v = min(100.0, max(0.0, (pts_v / 3.0 * 35.0) + (tend_v / 3.0 * 30.0) + 10.0 + (min(ipa_v, 10.0) / 10.0 * 15.0)))
     if bajas_fav >= 5:
-        if ifr_l >= ifr_v:
-            ifr_l = max(0.0, ifr_l - 15.0)
-        else:
-            ifr_v = max(0.0, ifr_v - 15.0)
+        if ifr_l >= ifr_v: ifr_l = max(0.0, ifr_l - 15.0)
+        else: ifr_v = max(0.0, ifr_v - 15.0)
 
-    g_l = [a + b for a, b in zip(dl["gf"], dl["gc"])]
-    g_v = [a + b for a, b in zip(dv["gf"], dv["gc"])]
+    g_l = [a + b for a, b in zip(dl["gf"], dl["gc"])]; g_v = [a + b for a, b in zip(dv["gf"], dv["gc"])]
     rep_gl = float(np.mean([1 if x > 1.5 else 0 for x in g_l])) * 100.0 if g_l else 0.0
     rep_gv = float(np.mean([1 if x > 1.5 else 0 for x in g_v])) * 100.0 if g_v else 0.0
     rep_g = (rep_gl + rep_gv) / 2.0
     alerta_00 = (mp["p00"] >= 11.0) or (sot_tot < 6.8) or ("Final" in contexto)
-    ok_g = (not alerta_00) and (mp["po15"] >= 80.0) and (rep_gl >= 75.0) and (rep_gv >= 75.0) and (rep_g >= 82.0)
+    ok_g = (not alerta_00) and (mp["po15"] >= (80.0 + ajustes["Goles"])) and (rep_gl >= 75.0) and (rep_gv >= 75.0) and (rep_g >= 82.0)
     escudo_10 = (not ok_g) and (not alerta_00) and (mp["po15"] >= 68.0) and (mp["po05"] >= 90.0)
 
-    c_l = [a + b for a, b in zip(dl["cf"], dl["cc"])]
-    c_v = [a + b for a, b in zip(dv["cf"], dv["cc"])]
+    c_l = [a + b for a, b in zip(dl["cf"], dl["cc"])]; c_v = [a + b for a, b in zip(dv["cf"], dv["cc"])]
     ok_c, um_c, rep_c, rep_cl, rep_cv = False, 6.5, 0.0, 0.0, 0.0
     if c_l and c_v:
         um_c = min(6.5, math.floor((cor_tot / (1.25 if vol_cor > 3.2 else 1.18)) * 2.0) / 2.0)
-        rep_cl = float(np.mean([1 if x > um_c else 0 for x in c_l])) * 100.0
-        rep_cv = float(np.mean([1 if x > um_c else 0 for x in c_v])) * 100.0
-        rep_c = (rep_cl + rep_cv) / 2.0
-        ok_c = (rep_cl >= 75.0) and (rep_cv >= 75.0) and (rep_c >= 80.0)
+        rep_cl = float(np.mean([1 if x > um_c else 0 for x in c_l])) * 100.0; rep_cv = float(np.mean([1 if x > um_c else 0 for x in c_v])) * 100.0
+        rep_c = (rep_cl + rep_cv) / 2.0; ok_c = (rep_cl >= 75.0) and (rep_cv >= 75.0) and (rep_c >= (80.0 + ajustes["Corners"]))
 
-    rem_l = [a + b for a, b in zip(dl["rf"], dl["rc"])]
-    rem_v = [a + b for a, b in zip(dv["rf"], dv["rc"])]
-    ok_rem, um_rem, rep_rem, rep_reml, rep_remv = evaluar_linea_mercado(rem_l, rem_v, rem_tot, 1.24)
-
-    sot_l_arr = [a + b for a, b in zip(dl["sf"], dl["sc"])]
-    sot_v_arr = [a + b for a, b in zip(dv["sf"], dv["sc"])]
-    ok_sot, um_sot, rep_sot, rep_sotl, rep_sotv = evaluar_linea_mercado(sot_l_arr, sot_v_arr, sot_tot, 1.28)
-
-    tar_l_arr = [a + b for a, b in zip(dl["tf"], dl["tc"])]
-    tar_v_arr = [a + b for a, b in zip(dv["tf"], dv["tc"])]
-    ok_tar, um_tar, rep_tar, rep_tarl, rep_tarv = evaluar_linea_mercado(tar_l_arr, tar_v_arr, tar_tot, 1.30)
+    ok_rem, um_rem, rep_rem, rep_reml, rep_remv = evaluar_linea([a+b for a,b in zip(dl["rf"],dl["rc"])], [a+b for a,b in zip(dv["rf"],dv["rc"])], rem_tot, 1.24, ajustes["Remates"])
+    ok_sot, um_sot, rep_sot, rep_sotl, rep_sotv = evaluar_linea([a+b for a,b in zip(dl["sf"],dl["sc"])], [a+b for a,b in zip(dv["sf"],dv["sc"])], sot_tot, 1.28, ajustes["SOT"])
+    ok_tar, um_tar, rep_tar, rep_tarl, rep_tarv = evaluar_linea([a+b for a,b in zip(dl["tf"],dl["tc"])], [a+b for a,b in zip(dv["tf"],dv["tc"])], tar_tot, 1.30, ajustes["Tarjetas"])
 
     mc = simulacion_montecarlo(lam_l, lam_v, cor_tot, vol_cor, um_c)
     brecha = ifr_l - ifr_v
-    ok_1x = (brecha >= 16.0) and (mp["p1x"] >= 81.0) and ("Final" not in contexto)
-    ok_x2 = (brecha <= -25.0) and (mp["px2"] >= 83.0) and ("Final" not in contexto)
-    return {
-        "dl": dl, "dv": dv, "lam_l": lam_l, "lam_v": lam_v, "mp": mp, "mc": mc,
-        "rem_tot": rem_tot, "sot_tot": sot_tot, "cor_tot": cor_tot, "tar_tot": tar_tot,
-        "ifr_l": ifr_l, "ifr_v": ifr_v, "ipa_l": ipa_l, "ipa_v": ipa_v,
-        "ica_l": ica_l, "ica_v": ica_v, "um_g": 1.5, "rep_g": rep_g,
-        "rep_gl": rep_gl, "rep_gv": rep_gv, "prob_g_poisson": mp["po15"],
-        "ok_g": ok_g, "escudo_10": escudo_10, "alerta_00": alerta_00,
-        "um_c": um_c, "rep_c": rep_c, "rep_cl": rep_cl, "rep_cv": rep_cv, "ok_c": ok_c,
-        "ok_rem": ok_rem, "um_rem": um_rem, "rep_rem": rep_rem, "rep_reml": rep_reml, "rep_remv": rep_remv,
-        "ok_sot": ok_sot, "um_sot": um_sot, "rep_sot": rep_sot, "rep_sotl": rep_sotl, "rep_sotv": rep_sotv,
-        "ok_tar": ok_tar, "um_tar": um_tar, "rep_tar": rep_tar, "rep_tarl": rep_tarl, "rep_tarv": rep_tarv,
-        "brecha_ifr": brecha, "ok_1x": ok_1x, "ok_x2": ok_x2, "ok_1x2": ok_1x or ok_x2
-    }
+    ok_1x = (brecha >= (16.0 + ajustes["1X2"])) and (mp["p1x"] >= 81.0) and ("Final" not in contexto)
+    ok_x2 = (brecha <= -(25.0 + ajustes["1X2"])) and (mp["px2"] >= 83.0) and ("Final" not in contexto)
+    return {"dl": dl, "dv": dv, "lam_l": lam_l, "lam_v": lam_v, "mp": mp, "mc": mc, "rem_tot": rem_tot, "sot_tot": sot_tot, "cor_tot": cor_tot, "tar_tot": tar_tot, "ifr_l": ifr_l, "ifr_v": ifr_v, "ipa_l": ipa_l, "ipa_v": ipa_v, "ica_l": ica_l, "ica_v": ica_v, "um_g": 1.5, "rep_g": rep_g, "rep_gl": rep_gl, "rep_gv": rep_gv, "prob_g_poisson": mp["po15"], "ok_g": ok_g, "escudo_10": escudo_10, "alerta_00": alerta_00, "um_c": um_c, "rep_c": rep_c, "rep_cl": rep_cl, "rep_cv": rep_cv, "ok_c": ok_c, "ok_rem": ok_rem, "um_rem": um_rem, "rep_rem": rep_rem, "rep_reml": rep_reml, "rep_remv": rep_remv, "ok_sot": ok_sot, "um_sot": um_sot, "rep_sot": rep_sot, "rep_sotl": rep_sotl, "rep_sotv": rep_sotv, "ok_tar": ok_tar, "um_tar": um_tar, "rep_tar": rep_tar, "rep_tarl": rep_tarl, "rep_tarv": rep_tarv, "brecha_ifr": brecha, "ok_1x": ok_1x, "ok_x2": ok_x2, "ok_1x2": ok_1x or ok_x2}
 
 def dibujar_cancha_tactica(local, visita, res, info_espn):
     plt.style.use("dark_background")
     fig, ax = plt.subplots(figsize=(8, 4.6))
-    fig.patch.set_facecolor("#050505")
-    ax.set_facecolor("#07140b")
-    ax.set_xlim(0, 100)
-    ax.set_ylim(0, 66)
-    ax.axis("off")
-    c_l1, c_l2 = obtener_colores_camiseta(local, True)
-    c_v1, c_v2 = obtener_colores_camiseta(visita, False)
+    fig.patch.set_facecolor("#050505"); ax.set_facecolor("#07140b"); ax.set_xlim(0, 100); ax.set_ylim(0, 66); ax.axis("off")
+    c_l1, c_l2 = obtener_colores_camiseta(local, True); c_v1, c_v2 = obtener_colores_camiseta(visita, False)
     ax.add_patch(patches.Rectangle((4, 4), 92, 54, linewidth=1.5, edgecolor="#00ff41", facecolor="none", alpha=0.55))
     ax.plot([50, 50], [4, 58], color="#00ff41", linewidth=1.2, alpha=0.55)
     ax.add_patch(patches.Circle((50, 31), 8, linewidth=1.2, edgecolor="#00ff41", facecolor="none", alpha=0.55))
@@ -278,11 +163,9 @@ def dibujar_cancha_tactica(local, visita, res, info_espn):
         pos_l = [(9, 31), (20, 50), (20, 37), (20, 25), (20, 12), (33, 45), (33, 31), (33, 17), (44, 47), (44, 31), (44, 15)]
         pos_v = [(91, 31), (80, 50), (80, 37), (80, 25), (80, 12), (67, 45), (67, 31), (67, 17), (56, 47), (56, 31), (56, 15)]
         for (x, y), nom in zip(pos_l, xi_l[:11]):
-            ax.plot(x, y, "o", markerfacecolor=c_l1, markeredgecolor=c_l2, markeredgewidth=1.5, markersize=8)
-            ax.text(x, y - 2.8, nom[:10], color="#e5e7eb", fontsize=7, ha="center", fontweight="bold")
+            ax.plot(x, y, "o", markerfacecolor=c_l1, markeredgecolor=c_l2, markeredgewidth=1.5, markersize=8); ax.text(x, y - 2.8, nom[:10], color="#e5e7eb", fontsize=7, ha="center", fontweight="bold")
         for (x, y), nom in zip(pos_v, xi_v[:11]):
-            ax.plot(x, y, "o", markerfacecolor=c_v1, markeredgecolor=c_v2, markeredgewidth=1.5, markersize=8)
-            ax.text(x, y - 2.8, nom[:10], color="#e5e7eb", fontsize=7, ha="center", fontweight="bold")
+            ax.plot(x, y, "o", markerfacecolor=c_v1, markeredgecolor=c_v2, markeredgewidth=1.5, markersize=8); ax.text(x, y - 2.8, nom[:10], color="#e5e7eb", fontsize=7, ha="center", fontweight="bold")
     else:
         ax.add_patch(patches.Circle((25, 36), 6.5, facecolor=c_l1, edgecolor=c_l2, linewidth=2.2, alpha=0.85))
         ax.text(25, 36, local[:3].upper(), color=("#000000" if c_l1 == "#FFFFFF" else "#FFFFFF"), fontsize=13, fontweight="bold", ha="center", va="center")
@@ -295,39 +178,26 @@ def dibujar_cancha_tactica(local, visita, res, info_espn):
     return fig
 
 def render_card(titulo, pick, pct, estado_tipo, detalle, stake="", cuota_casa=0.0):
-    if estado_tipo == "OK":
-        badge, c_cls, p_cls, pct_cls = f'<span class="badge-ok">APROBADA - {stake}</span>', "card-ok", "card-pick-ok", "card-pct-ok"
-    elif estado_tipo == "WARN":
-        badge, c_cls, p_cls, pct_cls = f'<span class="badge-warn">ESCUDO 1-0 - {stake}</span>', "card-warn", "card-pick-warn", "card-pct-warn"
-    else:
-        badge, c_cls, p_cls, pct_cls = '<span class="badge-no">NO APROBADA</span>', "card-no", "card-pick-no", "card-pct-no"
-    c_justa = 100.0 / max(pct, 1.0)
-    ev_html = ""
+    if estado_tipo == "OK": badge, c_cls, p_cls, pct_cls = f'<span class="badge-ok">APROBADA - {stake}</span>', "card-ok", "card-pick-ok", "card-pct-ok"
+    elif estado_tipo == "WARN": badge, c_cls, p_cls, pct_cls = f'<span class="badge-warn">ESCUDO 1-0 - {stake}</span>', "card-warn", "card-pick-warn", "card-pct-warn"
+    else: badge, c_cls, p_cls, pct_cls = '<span class="badge-no">NO APROBADA</span>', "card-no", "card-pick-no", "card-pct-no"
+    c_justa = 100.0 / max(pct, 1.0); ev_html = ""
     if estado_tipo in ["OK", "WARN"]:
         if cuota_casa > 1.0:
             edge = (((pct / 100.0) * cuota_casa) - 1.0) * 100.0
             ev_html = f'<div class="card-ev">VALOR +EV: +{edge:.1f}% (Justa: {c_justa:.2f})</div>' if edge > 0 else f'<div class="card-ev">CUOTA RECORTADA (Justa: {c_justa:.2f})</div>'
-        else:
-            ev_html = f'<div class="card-ev">Justa: {c_justa:.2f} | Valor: >= {c_justa*1.04:.2f}</div>'
-    html_card = f"""
-    <div class="{c_cls}">
-        <div class="card-row"><span class="card-title">{titulo}</span>{badge}</div>
-        <div class="card-row"><span class="{p_cls}">{pick}</span><span class="{pct_cls}">{pct:.0f}%</span></div>
-        <div class="card-sub">{detalle}</div>
-        {ev_html}
-    </div>
-    """
-    st.markdown(html_card, unsafe_allow_html=True)
+        else: ev_html = f'<div class="card-ev">Justa: {c_justa:.2f} | Valor: >= {c_justa*1.04:.2f}</div>'
+    st.markdown(f'<div class="{c_cls}"><div class="card-row"><span class="card-title">{titulo}</span>{badge}</div><div class="card-row"><span class="{p_cls}">{pick}</span><span class="{pct_cls}">{pct:.0f}%</span></div><div class="card-sub">{detalle}</div>{ev_html}</div>', unsafe_allow_html=True)
 
 st.title("🐺 LEVIATAN TLP 2027")
-st.caption("root@leviatan:~# 6 Mercados · Backtest 10K · Monte Carlo")
-tab1, tab2, tab3, tab4 = st.tabs(["🔍 Buscador", "🌐 Manual", "🗂️ Base Propia", "🧪 Backtest 10K"])
+st.caption("root@leviatan:~# Global +20 Ligas · Auto-Aprendizaje · 10K")
+ajustes_ia, resumen_ia = calcular_auto_aprendizaje(st.session_state.base_propia)
+tab1, tab2, tab3, tab4 = st.tabs(["🔍 Buscador Global", "🌐 Manual", "🗂️ Base & IA", "🧪 Backtest 10K"])
 
 with tab1:
     c_t1, c_t2 = st.columns([3, 1])
-    c_t1.caption("Escribi los equipos directo:")
-    if c_t2.button("🔄 Sync"):
-        st.cache_data.clear()
+    c_t1.caption("Europa + Escocia + Argentina + Brasil + MLS + Mexico:")
+    if c_t2.button("🔄 Sync"): st.cache_data.clear()
     db_ligas = cargar_todas_las_ligas()
     c_in1, c_in2 = st.columns(2)
     txt_local = c_in1.text_input("Local:", "Arsenal")
@@ -345,32 +215,18 @@ with tab1:
         cuota_1x_in = q3.number_input("Cuota 1X/X2:", 0.0, 10.0, 0.0, step=0.05)
 
     if st.button("🚀 ESCANEAR Y EJECUTAR", type="primary", use_container_width=True):
-        enc_l = buscar_equipo_global(db_ligas, txt_local)
-        enc_v = buscar_equipo_global(db_ligas, txt_visita)
-        if not enc_l or not enc_v:
-            st.error("Equipo no encontrado en ligas auto (usa pestaña Manual).")
+        enc_l, enc_v = buscar_equipo_global(db_ligas, txt_local), buscar_equipo_global(db_ligas, txt_visita)
+        if not enc_l or not enc_v: st.error("No encontrado en bases auto (usa pestaña Manual).")
         else:
-            nom_l, cod_l, lig_l, perf_l, df_l = enc_l
-            nom_v, cod_v, lig_v, perf_v, df_v = enc_v
+            nom_l, cod_l, lig_l, perf_l, df_l = enc_l; nom_v, cod_v, lig_v, perf_v, df_v = enc_v
             es_inter = cod_l != cod_v
-            res = analizar_cruce_general(df_l, df_v, nom_l, nom_v, perf_l, perf_v, contexto, bajas_fav, alin_sel, arb_sel)
+            res = analizar_cruce_general(df_l, df_v, nom_l, nom_v, perf_l, perf_v, contexto, bajas_fav, alin_sel, arb_sel, ajustes_ia)
             info_e = buscar_xi_arbitro_espn(cod_l, nom_l, nom_v)
-            st.session_state["ultimo_analisis"] = {
-                "liga": f"{cod_l}-{cod_v}" if es_inter else cod_l,
-                "etiqueta": f"INTERLIGA: {lig_l} vs {lig_v}" if es_inter else lig_l,
-                "fecha": info_e.get("fecha_partido", "Prox. Fecha"),
-                "partido": f"{nom_l} vs {nom_v}",
-                "local": nom_l,
-                "visita": nom_v,
-                "res": res,
-                "info_espn": info_e
-            }
+            st.session_state["ultimo_analisis"] = {"liga": f"{cod_l}-{cod_v}" if es_inter else cod_l, "etiqueta": f"INTERLIGA: {lig_l} vs {lig_v}" if es_inter else lig_l, "fecha": info_e.get("fecha_partido", "Prox. Fecha"), "partido": f"{nom_l} vs {nom_v}", "local": nom_l, "visita": nom_v, "res": res, "info_espn": info_e}
 
     if "ultimo_analisis" in st.session_state:
-        ua = st.session_state["ultimo_analisis"]
-        res, mp, mc = ua["res"], ua["res"]["mp"], ua["res"]["mc"]
-        nom_l, nom_v = ua["local"], ua["visita"]
-        info_e = ua.get("info_espn", {"arbitro": "Pendiente", "xi_l": [], "xi_v": []})
+        ua = st.session_state["ultimo_analisis"]; res, mp, mc = ua["res"], ua["res"]["mp"], ua["res"]["mc"]
+        nom_l, nom_v, info_e = ua["local"], ua["visita"], ua.get("info_espn", {"arbitro": "Pendiente", "xi_l": [], "xi_v": []})
         st.markdown(f'<div class="match-banner"><div style="font-size:11px; color:#00ff41; font-weight:800;">{ua["etiqueta"]} · {ua["fecha"]}</div><div style="font-size:18px; font-weight:900; color:#ffffff; margin-top:4px;">{nom_l} vs {nom_v}</div><div style="font-size:11px; color:#fde047; margin-top:4px;">Arb: {info_e["arbitro"]}</div></div>', unsafe_allow_html=True)
         st.pyplot(dibujar_cancha_tactica(nom_l, nom_v, res, info_e))
         m1, m2, m3 = st.columns(3)
@@ -378,83 +234,60 @@ with tab1:
         m2.metric("P(0-0) / O0.5", f"{mp['p00']:.1f}% / {mp['po05']:.0f}%", f"SOT: {res['sot_tot']:.1f}")
         m3.metric("Tarjetas", f"{res['tar_tot']:.1f}", f"ICA: {res['ica_l']:.0f}-{res['ica_v']:.0f}")
 
-        st.subheader("Seleccion de Lineas Apostadas (6 Mercados)")
+        st.subheader("Seleccion de Lineas (6 Mercados)")
         elegidas = []
-
         if res["alerta_00"]:
-            render_card("1. GOLES (🚨 ALERTA RIESGO 0-0)", "NO TOCAR GOLES", mp["po15"], "NO", f"P(0-0): {mp['p00']:.1f}% · SOT: {res['sot_tot']:.1f} · Bloqueado por sequia")
+            render_card("1. GOLES (🚨 ALERTA RIESGO 0-0)", "NO TOCAR GOLES", mp["po15"], "NO", f"P(0-0): {mp['p00']:.1f}% · SOT: {res['sot_tot']:.1f}")
             lbl_g, val_g = "Goles Over 1.5", False
         elif res["escudo_10"]:
-            render_card("1. GOLES (ESCUDO CONTRA 1-0)", "OVER 1.0 ASIATICO", mp["po05"], "WARN", f"Reembolso con 1 gol · P(1+ Gol): {mp['po05']:.0f}% · O1.5: {mp['po15']:.0f}%", "Stake 2%", cuota_g_in)
+            render_card("1. GOLES (ESCUDO CONTRA 1-0)", "OVER 1.0 ASIATICO", mp["po05"], "WARN", f"Reembolso 1 gol · P(1+ Gol): {mp['po05']:.0f}%", "Stake 2%", cuota_g_in)
             lbl_g, val_g = "Goles Over 1.0 Asiatico", True
         else:
-            render_card("1. GOLES TOTALES (PISO 1.5)", "OVER 1.5", min(res["rep_g"], mp["po15"]), "OK" if res["ok_g"] else "NO", f"Poisson: {mp['po15']:.0f}% · Ind: {res['rep_gl']:.0f}%/{res['rep_gv']:.0f}%", "Stake 3%", cuota_g_in)
+            render_card("1. GOLES TOTALES", "OVER 1.5", min(res["rep_g"], mp["po15"]), "OK" if res["ok_g"] else "NO", f"Poisson: {mp['po15']:.0f}% · Ind: {res['rep_gl']:.0f}%/{res['rep_gv']:.0f}%", "Stake 3%", cuota_g_in)
             lbl_g, val_g = "Goles Over 1.5", res["ok_g"]
-        if st.checkbox(f"Apostada: {lbl_g}", value=val_g, key="chk_g"):
-            elegidas.append(lbl_g)
+        if st.checkbox(f"Apostada: {lbl_g}", value=val_g, key="chk_g"): elegidas.append(lbl_g)
 
         render_card("2. CORNERS TOTALES", f"OVER {res['um_c']}", res["rep_c"], "OK" if res["ok_c"] else "NO", f"MC: {mc['p_cor_mc']:.0f}% · Ind: {res['rep_cl']:.0f}%/{res['rep_cv']:.0f}%", "Stake 3%", cuota_c_in)
-        if st.checkbox(f"Apostada: Corners Over {res['um_c']}", value=res["ok_c"], key="chk_c"):
-            elegidas.append(f"Corners Over {res['um_c']}")
+        if st.checkbox(f"Apostada: Corners Over {res['um_c']}", value=res["ok_c"], key="chk_c"): elegidas.append(f"Corners Over {res['um_c']}")
 
         fav_loc = res["brecha_ifr"] >= 0
         pick_1x2 = f"1X {nom_l}" if fav_loc else f"X2 {nom_v}"
         prob_1x2 = mp["p1x"] if fav_loc else mp["px2"]
         render_card("3. DOBLE OPORTUNIDAD", pick_1x2, prob_1x2, "OK" if res["ok_1x2"] else "NO", f"Poisson: {prob_1x2:.0f}% · Brecha: {res['brecha_ifr']:+.0f}", "Stake 3%", cuota_1x_in)
-        if st.checkbox(f"Apostada: {pick_1x2}", value=res["ok_1x2"], key="chk_1x2"):
-            elegidas.append(pick_1x2)
+        if st.checkbox(f"Apostada: {pick_1x2}", value=res["ok_1x2"], key="chk_1x2"): elegidas.append(pick_1x2)
 
-        lbl_rem = f"Remates Over {res['um_rem']}"
         render_card("4. REMATES TOTALES", f"OVER {res['um_rem']} REMATES", res["rep_rem"], "OK" if res["ok_rem"] else "NO", f"Proy: {res['rem_tot']:.1f} · Ind: {res['rep_reml']:.0f}%/{res['rep_remv']:.0f}%", "Stake 2%")
-        if st.checkbox(f"Apostada: {lbl_rem}", value=res["ok_rem"], key="chk_rem"):
-            elegidas.append(lbl_rem)
+        if st.checkbox(f"Apostada: Remates Over {res['um_rem']}", value=res["ok_rem"], key="chk_rem"): elegidas.append(f"Remates Over {res['um_rem']}")
 
-        lbl_sot = f"Tiros al Arco Over {res['um_sot']}"
         render_card("5. TIROS AL ARCO (SOT)", f"OVER {res['um_sot']} SOT", res["rep_sot"], "OK" if res["ok_sot"] else "NO", f"Proy: {res['sot_tot']:.1f} · Ind: {res['rep_sotl']:.0f}%/{res['rep_sotv']:.0f}%", "Stake 2%")
-        if st.checkbox(f"Apostada: {lbl_sot}", value=res["ok_sot"], key="chk_sot"):
-            elegidas.append(lbl_sot)
+        if st.checkbox(f"Apostada: Tiros al Arco Over {res['um_sot']}", value=res["ok_sot"], key="chk_sot"): elegidas.append(f"Tiros al Arco Over {res['um_sot']}")
 
-        lbl_tar = f"Tarjetas Over {res['um_tar']}"
         render_card("6. TARJETAS AMARILLAS", f"OVER {res['um_tar']} TARJETAS", res["rep_tar"], "OK" if res["ok_tar"] else "NO", f"Proy: {res['tar_tot']:.1f} · Ind: {res['rep_tarl']:.0f}%/{res['rep_tarv']:.0f}%", "Stake 2%")
-        if st.checkbox(f"Apostada: {lbl_tar}", value=res["ok_tar"], key="chk_tar"):
-            elegidas.append(lbl_tar)
+        if st.checkbox(f"Apostada: Tarjetas Over {res['um_tar']}", value=res["ok_tar"], key="chk_tar"): elegidas.append(f"Tarjetas Over {res['um_tar']}")
 
         extra_p = st.text_input("Otra linea manual (opcional):", "")
-        if extra_p.strip():
-            elegidas.append(extra_p.strip())
+        if extra_p.strip(): elegidas.append(extra_p.strip())
         if st.button("✅ APOSTADO — GUARDAR EN AUDITORIA", type="primary", use_container_width=True):
             sel_f = " + ".join(elegidas) if elegidas else "Apostado Manual"
-            xi_str = f"{nom_l}: {', '.join(info_e['xi_l'])} | {nom_v}: {', '.join(info_e['xi_v'])}" if len(info_e.get("xi_l", [])) >= 11 else "XI no confirmado aun"
+            xi_str = f"{nom_l}: {', '.join(info_e['xi_l'])} | {nom_v}: {', '.join(info_e['xi_v'])}" if len(info_e.get("xi_l", [])) >= 11 else "XI no confirmado"
             nueva = pd.DataFrame([{"Fecha": ua["fecha"], "Liga": ua["liga"], "Partido": ua["partido"], "Seleccion": sel_f, "XI_Guardado": xi_str, "Marcador": "-", "Estado": "PENDIENTE"}])
             st.session_state.base_propia = pd.concat([nueva, st.session_state.base_propia], ignore_index=True)
             st.success(f"Guardado: {ua['partido']} -> {sel_f}")
 
 with tab2:
     st.subheader("Calculadora Ficha Web")
-    liga_w = st.text_input("Liga:", "Egipto_Premier")
-    eq_l_w = st.text_input("Local:", "Al-Masry")
-    eq_v_w = st.text_input("Visita:", "El Gouna")
-    perfil_w = st.selectbox("Perfil:", ["C", "B", "A"])
+    liga_w = st.text_input("Liga:", "Egipto_Premier"); eq_l_w = st.text_input("Local:", "Al-Masry"); eq_v_w = st.text_input("Visita:", "El Gouna"); perfil_w = st.selectbox("Perfil:", ["C", "B", "A"])
     c_w1, c_w2 = st.columns(2)
-    gfl_w = c_w1.number_input("GF Local:", 0.0, 5.0, 1.18)
-    gcl_w = c_w1.number_input("GC Local:", 0.0, 5.0, 1.18)
-    cl_w = c_w1.number_input("Cor Local:", 0.0, 15.0, 4.6)
-    gfv_w = c_w2.number_input("GF Visita:", 0.0, 5.0, 0.60)
-    gcv_w = c_w2.number_input("GC Visita:", 0.0, 5.0, 1.60)
-    cv_w = c_w2.number_input("Cor Visita:", 0.0, 15.0, 3.5)
+    gfl_w = c_w1.number_input("GF Local:", 0.0, 5.0, 1.18); gcl_w = c_w1.number_input("GC Local:", 0.0, 5.0, 1.18); cl_w = c_w1.number_input("Cor Local:", 0.0, 15.0, 4.6)
+    gfv_w = c_w2.number_input("GF Visita:", 0.0, 5.0, 0.60); gcv_w = c_w2.number_input("GC Visita:", 0.0, 5.0, 1.60); cv_w = c_w2.number_input("Cor Visita:", 0.0, 15.0, 3.5)
     if st.button("⚡ Calcular Ficha"):
-        pw = PERFILES[perfil_w]
-        gl_p = (calibrar(gfl_w, pw["g"]) * calibrar(gcv_w, pw["g"])) / pw["g"]
-        gv_p = (calibrar(gfv_w, pw["g"]) * calibrar(gcl_w, pw["g"])) / pw["g"]
-        mp_w = matriz_poisson_dc(gl_p, gv_p)
-        ct_p = calibrar(cl_w, pw["c"]) + calibrar(cv_w, pw["c"])
-        p00_w = mp_w.get("p00", math.exp(-(gl_p + gv_p)) * 100.0)
-        res_m = f"1X: {mp_w['p1x']:.0f}% | O1.5: {mp_w['po15']:.0f}% | P(0-0): {p00_w:.1f}% | Cor: {ct_p:.1f}"
+        pw = PERFILES[perfil_w]; gl_p = (calibrar(gfl_w, pw["g"]) * calibrar(gcv_w, pw["g"])) / pw["g"]; gv_p = (calibrar(gfv_w, pw["g"]) * calibrar(gcl_w, pw["g"])) / pw["g"]
+        mp_w = matriz_poisson_dc(gl_p, gv_p); ct_p = calibrar(cl_w, pw["c"]) + calibrar(cv_w, pw["c"])
+        res_m = f"1X: {mp_w['p1x']:.0f}% | O1.5: {mp_w['po15']:.0f}% | Cor: {ct_p:.1f}"
         st.session_state["ultima_manual"] = {"liga": liga_w, "partido": f"{eq_l_w} vs {eq_v_w}", "resumen": res_m}
         st.success(f"{eq_l_w} vs {eq_v_w}: Goles {gl_p+gv_p:.2f} | {res_m}")
     if "ultima_manual" in st.session_state:
-        um = st.session_state["ultima_manual"]
-        pick_m = st.text_input("Linea apostada:", um["resumen"])
+        um = st.session_state["ultima_manual"]; pick_m = st.text_input("Linea apostada:", um["resumen"])
         if st.button("✅ APOSTADO — GUARDAR MANUAL", use_container_width=True):
             hoy_s = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=-3))).strftime("%Y-%m-%d")
             nueva_m = pd.DataFrame([{"Fecha": hoy_s, "Liga": um["liga"], "Partido": um["partido"], "Seleccion": pick_m, "XI_Guardado": "Manual", "Marcador": "-", "Estado": "PENDIENTE"}])
@@ -462,101 +295,54 @@ with tab2:
             st.success(f"Guardado: {um['partido']}")
 
 with tab3:
-    st.subheader("🗂️ Base Propia & Auditoria")
-    df_bp = st.session_state.base_propia
-    cerradas = df_bp[df_bp["Estado"].isin(["VERDE", "ROJO"])]
-    verdes = len(df_bp[df_bp["Estado"] == "VERDE"])
-    b1, b2, b3 = st.columns(3)
-    b1.metric("Cerradas", len(cerradas))
-    b2.metric("Verdes", verdes)
-    b3.metric("Acierto %", f"{(verdes / len(cerradas) * 100.0) if len(cerradas) > 0 else 0.0:.1f}%")
+    st.subheader("🧠 Auto-Aprendizaje & Base Propia")
+    if resumen_ia: st.info(f"Calibracion activa: {resumen_ia} | Penalizaciones (+4%): {[k for k, v in ajustes_ia.items() if v > 0] or 'Ninguna'}")
+    up_csv = st.file_uploader("📤 Cargar CSV Historico para entrenar IA:", type=["csv"])
+    if up_csv is not None: st.session_state.base_propia = pd.read_csv(up_csv); st.success("Memoria cargada.")
+    df_bp = st.session_state.base_propia; cerradas = df_bp[df_bp["Estado"].isin(["VERDE", "ROJO"])]; verdes = len(df_bp[df_bp["Estado"] == "VERDE"])
+    b1, b2, b3 = st.columns(3); b1.metric("Cerradas", len(cerradas)); b2.metric("Verdes", verdes); b3.metric("Acierto %", f"{(verdes / len(cerradas) * 100.0) if len(cerradas) > 0 else 0.0:.1f}%")
     st.dataframe(df_bp, use_container_width=True)
     if len(df_bp) > 0:
         opts = [f"{i} | {r['Partido']} ({r['Seleccion']})" for i, r in df_bp.iterrows()]
-        sel_a = st.selectbox("Partido a liquidar:", opts)
-        idx_a = int(sel_a.split(" | ")[0])
-        ca1, ca2 = st.columns(2)
-        marc_a = ca1.text_input("Marcador:", df_bp.loc[idx_a, "Marcador"])
-        est_a = ca2.selectbox("Estado:", ["VERDE", "ROJO", "PENDIENTE"])
-        if st.button("✅ LIQUIDAR", type="primary", use_container_width=True):
-            st.session_state.base_propia.loc[idx_a, "Marcador"] = marc_a
-            st.session_state.base_propia.loc[idx_a, "Estado"] = est_a
-            st.rerun()
-    st.download_button("⬇️ Descargar CSV", st.session_state.base_propia.to_csv(index=False).encode("utf-8"), "BASE_PROPIA.csv", "text/csv")
+        sel_a = st.selectbox("Partido a liquidar:", opts); idx_a = int(sel_a.split(" | ")[0])
+        ca1, ca2 = st.columns(2); marc_a = ca1.text_input("Marcador:", df_bp.loc[idx_a, "Marcador"]); est_a = ca2.selectbox("Estado:", ["VERDE", "ROJO", "PENDIENTE"])
+        if st.button("✅ LIQUIDAR Y ENTRENAR IA", type="primary", use_container_width=True):
+            st.session_state.base_propia.loc[idx_a, "Marcador"] = marc_a; st.session_state.base_propia.loc[idx_a, "Estado"] = est_a; st.rerun()
+    st.download_button("⬇️ Descargar CSV Memoria", st.session_state.base_propia.to_csv(index=False).encode("utf-8"), "BASE_PROPIA.csv", "text/csv")
 
 with tab4:
     st.subheader("🧪 Backtest 10.000 Juegos + Monte Carlo")
     opciones_bt = ["🌍 TODAS LAS LIGAS (10.000 Partidos)"] + list(LIGAS_COD.keys())
-    liga_bt = st.selectbox("Alcance de auditoria:", opciones_bt, key="sel_bt")
-    n_test = st.slider("Partidos a auditar:", 500, 10000, 5000, step=500)
-    cuota_mc = st.number_input("Cuota promedio simulada (Banca):", 1.10, 2.00, 1.25, step=0.05)
-
+    liga_bt = st.selectbox("Alcance:", opciones_bt, key="sel_bt"); n_test = st.slider("Partidos:", 500, 10000, 5000, step=500)
+    cuota_mc = st.number_input("Cuota promedio simulada:", 1.10, 2.00, 1.35, step=0.05)
     if st.button("🔬 EJECUTAR BACKTEST + 10.000 MONTE CARLO", type="primary", use_container_width=True):
         lista_cods = list(LIGAS_COD.values()) if "TODAS" in liga_bt else [LIGAS_COD[liga_bt]]
-        por_liga = max(40, math.ceil(n_test / len(lista_cods)))
-        regs = []
-        tot_eval = 0
-        with st.spinner("Auditando ligas reales y corriendo 10.000 simulaciones Monte Carlo..."):
+        por_liga = max(40, math.ceil(n_test / len(lista_cods))); regs = []; tot_eval = 0
+        with st.spinner("Auditando ligas reales y 10.000 simulaciones..."):
             for cod_bt, perf_bt in lista_cods:
-                if tot_eval >= n_test:
-                    break
+                if tot_eval >= n_test: break
                 df_bt = cargar_csv_historico(cod_bt).dropna(subset=["HomeTeam", "AwayTeam", "FTHG", "FTAG"]).reset_index(drop=True)
-                if len(df_bt) <= 45:
-                    continue
-                ev_l = min(por_liga, n_test - tot_eval, len(df_bt) - 35)
-                inicio = len(df_bt) - ev_l
+                if len(df_bt) <= 45: continue
+                ev_l = min(por_liga, n_test - tot_eval, len(df_bt) - 35); inicio = len(df_bt) - ev_l
                 for idx in range(inicio, len(df_bt)):
-                    df_pas = df_bt.iloc[max(0, idx - 140):idx]
-                    f = df_bt.iloc[idx]
-                    loc, vis = f["HomeTeam"], f["AwayTeam"]
-                    hg, ag = float(f["FTHG"]), float(f["FTAG"])
+                    df_pas = df_bt.iloc[max(0, idx - 140):idx]; f = df_bt.iloc[idx]; loc, vis = f["HomeTeam"], f["AwayTeam"]; hg, ag = float(f["FTHG"]), float(f["FTAG"])
                     r12 = "1" if hg > ag else ("X" if hg == ag else "2")
                     r = analizar_cruce_general(df_pas, df_pas, loc, vis, perf_bt, perf_bt)
-                    if r["ok_g"]:
-                        regs.append({"Categoria": "1. Goles Over 1.5", "Acierto": (hg + ag) > 1.5})
-                    if r["ok_c"] and ("HC" in f) and pd.notna(f["HC"]):
-                        regs.append({"Categoria": "2. Corners Over", "Acierto": (float(f["HC"]) + float(f["AC"])) > r["um_c"]})
-                    if r["ok_1x"]:
-                        regs.append({"Categoria": "3. Doble Op. 1X", "Acierto": r12 in ["1", "X"]})
-                    elif r["ok_x2"]:
-                        regs.append({"Categoria": "3. Doble Op. X2", "Acierto": r12 in ["2", "X"]})
-                    if r["ok_rem"] and ("HS" in f) and pd.notna(f["HS"]):
-                        regs.append({"Categoria": "4. Remates Over", "Acierto": (float(f["HS"]) + float(f["AS"])) > r["um_rem"]})
-                    if r["ok_sot"] and ("HST" in f) and pd.notna(f["HST"]):
-                        regs.append({"Categoria": "5. Tiros al Arco (SOT)", "Acierto": (float(f["HST"]) + float(f["AST"])) > r["um_sot"]})
-                    if r["ok_tar"] and ("HY" in f) and pd.notna(f["HY"]):
-                        regs.append({"Categoria": "6. Tarjetas Over", "Acierto": (float(f["HY"]) + float(f["AY"])) > r["um_tar"]})
+                    if r["ok_g"]: regs.append({"Categoria": "1. Goles Over 1.5", "Acierto": (hg + ag) > 1.5})
+                    if r["ok_c"] and ("HC" in f) and pd.notna(f["HC"]): regs.append({"Categoria": "2. Corners Over", "Acierto": (float(f["HC"]) + float(f["AC"])) > r["um_c"]})
+                    if r["ok_1x"]: regs.append({"Categoria": "3. Doble Op. 1X", "Acierto": r12 in ["1", "X"]})
+                    elif r["ok_x2"]: regs.append({"Categoria": "3. Doble Op. X2", "Acierto": r12 in ["2", "X"]})
+                    if r["ok_rem"] and ("HS" in f) and pd.notna(f["HS"]): regs.append({"Categoria": "4. Remates Over", "Acierto": (float(f["HS"]) + float(f["AS"])) > r["um_rem"]})
+                    if r["ok_sot"] and ("HST" in f) and pd.notna(f["HST"]): regs.append({"Categoria": "5. Tiros al Arco (SOT)", "Acierto": (float(f["HST"]) + float(f["AST"])) > r["um_sot"]})
+                    if r["ok_tar"] and ("HY" in f) and pd.notna(f["HY"]): regs.append({"Categoria": "6. Tarjetas Over", "Acierto": (float(f["HY"]) + float(f["AY"])) > r["um_tar"]})
                 tot_eval += ev_l
-
-        if not regs:
-            st.info("Sin selecciones aprobadas en este tramo.")
+        if not regs: st.info("Sin aprobadas.")
         else:
-            df_r = pd.DataFrame(regs)
-            p_win = float(df_r["Acierto"].mean())
-            cm1, cm2, cm3 = st.columns(3)
-            cm1.metric("Partidos Reales", tot_eval)
-            cm2.metric("Aprobadas (6 Merc.)", len(df_r))
-            cm3.metric("Efectividad Real", f"{p_win * 100.0:.1f}%")
-
-            res_m = df_r.groupby("Categoria")["Acierto"].agg(["count", "sum", "mean"]).reset_index()
-            res_m["Acierto %"] = (res_m["mean"] * 100.0).round(1)
-            res_m.columns = ["Mercado", "Jugadas", "Aciertos", "Media", "Acierto %"]
+            df_r = pd.DataFrame(regs); p_win = float(df_r["Acierto"].mean())
+            cm1, cm2, cm3 = st.columns(3); cm1.metric("Partidos Reales", tot_eval); cm2.metric("Aprobadas", len(df_r)); cm3.metric("Efectividad", f"{p_win*100:.1f}%")
+            res_m = df_r.groupby("Categoria")["Acierto"].agg(["count", "sum", "mean"]).reset_index(); res_m["Acierto %"] = (res_m["mean"] * 100).round(1); res_m.columns = ["Mercado", "Jugadas", "Aciertos", "Media", "Acierto %"]
             st.dataframe(res_m[["Mercado", "Jugadas", "Aciertos", "Acierto %"]], use_container_width=True)
-
-            st.markdown("### 🎲 Simulación Monte Carlo de Banca (10.000 Escenarios × 100 Jugadas)")
-            rng = np.random.default_rng(42)
-            sims = rng.random((10000, 100)) < p_win
-            banca = np.ones(10000) * 100.0
-            max_racha_roja = np.zeros(10000)
-            racha_actual = np.zeros(10000)
+            rng = np.random.default_rng(42); sims = rng.random((10000, 100)) < p_win; banca = np.ones(10000) * 100.0; max_r = np.zeros(10000); r_act = np.zeros(10000)
             for j in range(100):
-                gano = sims[:, j]
-                stake = banca * 0.03
-                banca = np.where(gano, banca + stake * (cuota_mc - 1.0), banca - stake)
-                racha_actual = np.where(gano, 0, racha_actual + 1)
-                max_racha_roja = np.maximum(max_racha_roja, racha_actual)
-
-            mc1, mc2, mc3 = st.columns(3)
-            mc1.metric("Banca Final Mediana", f"${np.median(banca):.0f}", f"+{np.median(banca)-100:.0f}% (Base $100)")
-            mc2.metric("Peor Racha Rojas (P95)", f"{int(np.percentile(max_racha_roja, 95))} seguidas", "En 10.000 sims")
-            mc3.metric("Prob. Ganar Plata", f"{np.mean(banca > 100.0) * 100.0:.1f}%", f"Ruina: {np.mean(banca < 20.0)*100:.1f}%")
+                g = sims[:, j]; stk = banca * 0.03; banca = np.where(g, banca + stk * (cuota_mc - 1.0), banca - stk); r_act = np.where(g, 0, r_act + 1); max_r = np.maximum(max_r, r_act)
+            mc1, mc2, mc3 = st.columns(3); mc1.metric("Banca Final Mediana", f"\${np.median(banca):.0f}", f"+{np.median(banca)-100:.0f}%"); mc2.metric("Peor Racha (P95)", f"{int(np.percentile(max_r, 95))} rojas", "10.000 sims"); mc3.metric("Prob. Ganar", f"{np.mean(banca > 100.0)*100:.1f}%", f"Ruina: {np.mean(banca < 20.0)*100:.1f}%")
