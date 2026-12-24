@@ -45,19 +45,6 @@ if "base_propia" not in st.session_state:
         {"Fecha": "2026-12-23", "Liga": "Escocia_Champ", "Partido": "Ayr United vs Morton", "Seleccion": "1X Ayr United", "XI_Guardado": "Manual", "Marcador": "1-0", "Estado": "VERDE"},
     ])
 
-def calcular_auto_aprendizaje(df_bp):
-    ajustes = {"Goles": 0.0, "Corners": 0.0, "1X2": 0.0, "Remates": 0.0, "SOT": 0.0, "Tarjetas": 0.0}
-    resumen = {}
-    cerr = df_bp[df_bp["Estado"].isin(["VERDE", "ROJO"])]
-    mapa = {"Goles": "Goles", "Corners": "Corners", "1X": "1X2", "X2": "1X2", "Remates": "Remates", "Arco": "SOT", "Tarjetas": "Tarjetas"}
-    for clave, cat in mapa.items():
-        sub = cerr[cerr["Seleccion"].str.contains(clave, case=False, na=False)]
-        if len(sub) >= 3:
-            tasa = (sub["Estado"] == "VERDE").mean() * 100.0
-            resumen[cat] = f"{tasa:.0f}% ({len(sub)}j)"
-            if tasa < 78.0: ajustes[cat] = 4.0
-    return ajustes, resumen
-
 def extraer_condicion(sub, es_local_fijo):
     gf, gc, rf, rc, sf, sc, cf, cc, tf, tc, ff, pts = [], [], [], [], [], [], [], [], [], [], [], []
     for _, r in sub.iterrows():
@@ -149,6 +136,43 @@ def analizar_cruce_general(df_l, df_v, local, visita, perf_l, perf_v, contexto="
     ok_x2 = (brecha <= -(25.0 + ajustes["1X2"])) and (mp["px2"] >= 83.0) and ("Final" not in contexto)
     return {"dl": dl, "dv": dv, "lam_l": lam_l, "lam_v": lam_v, "mp": mp, "mc": mc, "rem_tot": rem_tot, "sot_tot": sot_tot, "cor_tot": cor_tot, "tar_tot": tar_tot, "ifr_l": ifr_l, "ifr_v": ifr_v, "ipa_l": ipa_l, "ipa_v": ipa_v, "ica_l": ica_l, "ica_v": ica_v, "um_g": 1.5, "rep_g": rep_g, "rep_gl": rep_gl, "rep_gv": rep_gv, "prob_g_poisson": mp["po15"], "ok_g": ok_g, "escudo_10": escudo_10, "alerta_00": alerta_00, "um_c": um_c, "rep_c": rep_c, "rep_cl": rep_cl, "rep_cv": rep_cv, "ok_c": ok_c, "ok_rem": ok_rem, "um_rem": um_rem, "rep_rem": rep_rem, "rep_reml": rep_reml, "rep_remv": rep_remv, "ok_sot": ok_sot, "um_sot": um_sot, "rep_sot": rep_sot, "rep_sotl": rep_sotl, "rep_sotv": rep_sotv, "ok_tar": ok_tar, "um_tar": um_tar, "rep_tar": rep_tar, "rep_tarl": rep_tarl, "rep_tarv": rep_tarv, "brecha_ifr": brecha, "ok_1x": ok_1x, "ok_x2": ok_x2, "ok_1x2": ok_1x or ok_x2}
 
+def auto_entrenar_con_liga(df_liga, perf, df_bp):
+    ajustes = {"Goles": 0.0, "Corners": 0.0, "1X2": 0.0, "Remates": 0.0, "SOT": 0.0, "Tarjetas": 0.0}
+    stats = {k: [] for k in ajustes}
+    d = df_liga.dropna(subset=["HomeTeam", "AwayTeam", "FTHG", "FTAG"]).reset_index(drop=True)
+    if len(d) > 45:
+        ini = max(30, len(d) - 55)
+        for idx in range(ini, len(d)):
+            pas = d.iloc[max(0, idx - 100):idx]
+            f = d.iloc[idx]
+            hg, ag = float(f["FTHG"]), float(f["FTAG"])
+            r12 = "1" if hg > ag else ("X" if hg == ag else "2")
+            r = analizar_cruce_general(pas, pas, f["HomeTeam"], f["AwayTeam"], perf, perf)
+            if r["ok_g"]: stats["Goles"].append((hg + ag) > 1.5)
+            if r["ok_c"] and ("HC" in f) and pd.notna(f["HC"]): stats["Corners"].append((float(f["HC"]) + float(f["AC"])) > r["um_c"])
+            if r["ok_1x"]: stats["1X2"].append(r12 in ["1", "X"])
+            elif r["ok_x2"]: stats["1X2"].append(r12 in ["2", "X"])
+            if r["ok_rem"] and ("HS" in f) and pd.notna(f["HS"]): stats["Remates"].append((float(f["HS"]) + float(f["AS"])) > r["um_rem"])
+            if r["ok_sot"] and ("HST" in f) and pd.notna(f["HST"]): stats["SOT"].append((float(f["HST"]) + float(f["AST"])) > r["um_sot"])
+            if r["ok_tar"] and ("HY" in f) and pd.notna(f["HY"]): stats["Tarjetas"].append((float(f["HY"]) + float(f["AY"])) > r["um_tar"])
+
+    cerr = df_bp[df_bp["Estado"].isin(["VERDE", "ROJO"])]
+    mapa_bp = {"Goles": "Goles", "Corners": "Corners", "1X": "1X2", "X2": "1X2", "Remates": "Remates", "Arco": "SOT", "Tarjetas": "Tarjetas"}
+    for cl, cat in mapa_bp.items():
+        sub = cerr[cerr["Seleccion"].str.contains(cl, case=False, na=False)]
+        for est in sub["Estado"]: stats[cat].append(est == "VERDE")
+
+    tot_ok, tot_j, pen = 0, 0, []
+    for cat, arr in stats.items():
+        if len(arr) >= 4:
+            tasa = float(np.mean(arr)) * 100.0
+            tot_ok += sum(arr); tot_j += len(arr)
+            if tasa < 78.0:
+                ajustes[cat] = 4.0
+                pen.append(f"{cat} ({tasa:.0f}%)")
+    tasa_global = (tot_ok / tot_j * 100.0) if tot_j > 0 else 84.0
+    return ajustes, tasa_global, tot_j, pen
+
 def dibujar_cancha_tactica(local, visita, res, info_espn):
     plt.style.use("dark_background")
     fig, ax = plt.subplots(figsize=(8, 4.6))
@@ -190,13 +214,12 @@ def render_card(titulo, pick, pct, estado_tipo, detalle, stake="", cuota_casa=0.
     st.markdown(f'<div class="{c_cls}"><div class="card-row"><span class="card-title">{titulo}</span>{badge}</div><div class="card-row"><span class="{p_cls}">{pick}</span><span class="{pct_cls}">{pct:.0f}%</span></div><div class="card-sub">{detalle}</div>{ev_html}</div>', unsafe_allow_html=True)
 
 st.title("🐺 LEVIATAN TLP 2027")
-st.caption("root@leviatan:~# Global +20 Ligas · Auto-Aprendizaje · 10K")
-ajustes_ia, resumen_ia = calcular_auto_aprendizaje(st.session_state.base_propia)
-tab1, tab2, tab3, tab4 = st.tabs(["🔍 Buscador Global", "🌐 Manual", "🗂️ Base & IA", "🧪 Backtest 10K"])
+st.caption("root@leviatan:~# IA Autonoma Continua · Global · 10K")
+tab1, tab2, tab3, tab4 = st.tabs(["🔍 Buscador IA", "🌐 Manual", "🗂️ Base & IA", "🧪 Backtest 10K"])
 
 with tab1:
     c_t1, c_t2 = st.columns([3, 1])
-    c_t1.caption("Europa + Escocia + Argentina + Brasil + MLS + Mexico:")
+    c_t1.caption("Auto-entrena con ultimos resultados reales de cada liga:")
     if c_t2.button("🔄 Sync"): st.cache_data.clear()
     db_ligas = cargar_todas_las_ligas()
     c_in1, c_in2 = st.columns(2)
@@ -214,19 +237,21 @@ with tab1:
         cuota_c_in = q2.number_input("Cuota Cor:", 0.0, 10.0, 0.0, step=0.05)
         cuota_1x_in = q3.number_input("Cuota 1X/X2:", 0.0, 10.0, 0.0, step=0.05)
 
-    if st.button("🚀 ESCANEAR Y EJECUTAR", type="primary", use_container_width=True):
+    if st.button("🚀 ESCANEAR Y AUTO-ENTRENAR", type="primary", use_container_width=True):
         enc_l, enc_v = buscar_equipo_global(db_ligas, txt_local), buscar_equipo_global(db_ligas, txt_visita)
         if not enc_l or not enc_v: st.error("No encontrado en bases auto (usa pestaña Manual).")
         else:
             nom_l, cod_l, lig_l, perf_l, df_l = enc_l; nom_v, cod_v, lig_v, perf_v, df_v = enc_v
             es_inter = cod_l != cod_v
-            res = analizar_cruce_general(df_l, df_v, nom_l, nom_v, perf_l, perf_v, contexto, bajas_fav, alin_sel, arb_sel, ajustes_ia)
+            aj_auto, tasa_l, n_j, pen_l = auto_entrenar_con_liga(df_l, perf_l, st.session_state.base_propia)
+            res = analizar_cruce_general(df_l, df_v, nom_l, nom_v, perf_l, perf_v, contexto, bajas_fav, alin_sel, arb_sel, aj_auto)
             info_e = buscar_xi_arbitro_espn(cod_l, nom_l, nom_v)
-            st.session_state["ultimo_analisis"] = {"liga": f"{cod_l}-{cod_v}" if es_inter else cod_l, "etiqueta": f"INTERLIGA: {lig_l} vs {lig_v}" if es_inter else lig_l, "fecha": info_e.get("fecha_partido", "Prox. Fecha"), "partido": f"{nom_l} vs {nom_v}", "local": nom_l, "visita": nom_v, "res": res, "info_espn": info_e}
+            st.session_state["ultimo_analisis"] = {"liga": f"{cod_l}-{cod_v}" if es_inter else cod_l, "etiqueta": f"INTERLIGA: {lig_l} vs {lig_v}" if es_inter else lig_l, "fecha": info_e.get("fecha_partido", "Prox. Fecha"), "partido": f"{nom_l} vs {nom_v}", "local": nom_l, "visita": nom_v, "res": res, "info_espn": info_e, "ia_info": f"IA Auto-Calibrada ({n_j} jugadas reales · {tasa_l:.1f}% acierto · Endurecidos: {', '.join(pen_l) if pen_l else 'Ninguno'})"}
 
     if "ultimo_analisis" in st.session_state:
         ua = st.session_state["ultimo_analisis"]; res, mp, mc = ua["res"], ua["res"]["mp"], ua["res"]["mc"]
         nom_l, nom_v, info_e = ua["local"], ua["visita"], ua.get("info_espn", {"arbitro": "Pendiente", "xi_l": [], "xi_v": []})
+        if "ia_info" in ua: st.info(f"🧠 {ua['ia_info']}")
         st.markdown(f'<div class="match-banner"><div style="font-size:11px; color:#00ff41; font-weight:800;">{ua["etiqueta"]} · {ua["fecha"]}</div><div style="font-size:18px; font-weight:900; color:#ffffff; margin-top:4px;">{nom_l} vs {nom_v}</div><div style="font-size:11px; color:#fde047; margin-top:4px;">Arb: {info_e["arbitro"]}</div></div>', unsafe_allow_html=True)
         st.pyplot(dibujar_cancha_tactica(nom_l, nom_v, res, info_e))
         m1, m2, m3 = st.columns(3)
@@ -276,10 +301,10 @@ with tab1:
 
 with tab2:
     st.subheader("Calculadora Ficha Web")
-    liga_w = st.text_input("Liga:", "Egipto_Premier"); eq_l_w = st.text_input("Local:", "Al-Masry"); eq_v_w = st.text_input("Visita:", "El Gouna"); perfil_w = st.selectbox("Perfil:", ["C", "B", "A"])
+    liga_w = st.text_input("Liga:", "Primera_C_ARG"); eq_l_w = st.text_input("Local:", "Yupanqui"); eq_v_w = st.text_input("Visita:", "Barracas"); perfil_w = st.selectbox("Perfil:", ["C", "B", "A"])
     c_w1, c_w2 = st.columns(2)
-    gfl_w = c_w1.number_input("GF Local:", 0.0, 5.0, 1.18); gcl_w = c_w1.number_input("GC Local:", 0.0, 5.0, 1.18); cl_w = c_w1.number_input("Cor Local:", 0.0, 15.0, 4.6)
-    gfv_w = c_w2.number_input("GF Visita:", 0.0, 5.0, 0.60); gcv_w = c_w2.number_input("GC Visita:", 0.0, 5.0, 1.60); cv_w = c_w2.number_input("Cor Visita:", 0.0, 15.0, 3.5)
+    gfl_w = c_w1.number_input("GF Local:", 0.0, 5.0, 1.10); gcl_w = c_w1.number_input("GC Local:", 0.0, 5.0, 1.15); cl_w = c_w1.number_input("Cor Local:", 0.0, 15.0, 4.5)
+    gfv_w = c_w2.number_input("GF Visita:", 0.0, 5.0, 0.90); gcv_w = c_w2.number_input("GC Visita:", 0.0, 5.0, 1.30); cv_w = c_w2.number_input("Cor Visita:", 0.0, 15.0, 4.1)
     if st.button("⚡ Calcular Ficha"):
         pw = PERFILES[perfil_w]; gl_p = (calibrar(gfl_w, pw["g"]) * calibrar(gcv_w, pw["g"])) / pw["g"]; gv_p = (calibrar(gfv_w, pw["g"]) * calibrar(gcl_w, pw["g"])) / pw["g"]
         mp_w = matriz_poisson_dc(gl_p, gv_p); ct_p = calibrar(cl_w, pw["c"]) + calibrar(cv_w, pw["c"])
@@ -296,7 +321,6 @@ with tab2:
 
 with tab3:
     st.subheader("🧠 Auto-Aprendizaje & Base Propia")
-    if resumen_ia: st.info(f"Calibracion activa: {resumen_ia} | Penalizaciones (+4%): {[k for k, v in ajustes_ia.items() if v > 0] or 'Ninguna'}")
     up_csv = st.file_uploader("📤 Cargar CSV Historico para entrenar IA:", type=["csv"])
     if up_csv is not None: st.session_state.base_propia = pd.read_csv(up_csv); st.success("Memoria cargada.")
     df_bp = st.session_state.base_propia; cerradas = df_bp[df_bp["Estado"].isin(["VERDE", "ROJO"])]; verdes = len(df_bp[df_bp["Estado"] == "VERDE"])
@@ -345,4 +369,4 @@ with tab4:
             rng = np.random.default_rng(42); sims = rng.random((10000, 100)) < p_win; banca = np.ones(10000) * 100.0; max_r = np.zeros(10000); r_act = np.zeros(10000)
             for j in range(100):
                 g = sims[:, j]; stk = banca * 0.03; banca = np.where(g, banca + stk * (cuota_mc - 1.0), banca - stk); r_act = np.where(g, 0, r_act + 1); max_r = np.maximum(max_r, r_act)
-            mc1, mc2, mc3 = st.columns(3); mc1.metric("Banca Final Mediana", f"\${np.median(banca):.0f}", f"+{np.median(banca)-100:.0f}%"); mc2.metric("Peor Racha (P95)", f"{int(np.percentile(max_r, 95))} rojas", "10.000 sims"); mc3.metric("Prob. Ganar", f"{np.mean(banca > 100.0)*100:.1f}%", f"Ruina: {np.mean(banca < 20.0)*100:.1f}%")
+            mc1, mc2, mc3 = st.columns(3); mc1.metric("Banca Final Mediana", f"${np.median(banca):.0f}", f"+{np.median(banca)-100:.0f}%"); mc2.metric("Peor Racha (P95)", f"{int(np.percentile(max_r, 95))} rojas", "10.000 sims"); mc3.metric("Prob. Ganar", f"{np.mean(banca > 100.0)*100:.1f}%", f"Ruina: {np.mean(banca < 20.0)*100:.1f}%")
