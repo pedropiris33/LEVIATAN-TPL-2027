@@ -201,9 +201,13 @@ def buscar_xi_arbitro_espn(cod_liga, local, visita):
     loc_q = local.lower()[:5]
     vis_q = visita.lower()[:5]
     base_e = "https://espn.com"
+    tz_arg = datetime.timezone(datetime.timedelta(hours=-3))
+    hoy = datetime.datetime.now(tz_arg)
+    f_ini = hoy.strftime("%Y%m%d")
+    f_fin = (hoy + datetime.timedelta(days=10)).strftime("%Y%m%d")
     for sl in slugs:
         try:
-            url = base_e + sl + "/scoreboard"
+            url = f"{base_e}{sl}/scoreboard?dates={f_ini}-{f_fin}"
             req = urllib.request.Request(
                 url, headers={"User-Agent": "Mozilla/5.0"}
             )
@@ -219,8 +223,15 @@ def buscar_xi_arbitro_espn(cod_liga, local, visita):
                 ok_l = (loc_q in t0) or (loc_q in t1)
                 ok_v = (vis_q in t0) or (vis_q in t1)
                 if ok_l and ok_v:
+                    dt_str = ev.get("date", "")
+                    fecha_arg = "Prox. Fecha"
+                    if dt_str:
+                        dt_clean = dt_str.replace("Z", "+00:00")
+                        dt_utc = datetime.datetime.fromisoformat(dt_clean)
+                        dt_arg = dt_utc.astimezone(tz_arg)
+                        fecha_arg = dt_arg.strftime("%d/%m/%Y · %H:%M ARG")
                     ev_id = ev.get("id")
-                    url_s = base_e + sl + "/summary?event=" + str(ev_id)
+                    url_s = f"{base_e}{sl}/summary?event={ev_id}"
                     req2 = urllib.request.Request(
                         url_s, headers={"User-Agent": "Mozilla/5.0"}
                     )
@@ -240,10 +251,20 @@ def buscar_xi_arbitro_espn(cod_liga, local, visita):
                             xi_l = tits[:11]
                         elif ha == "away":
                             xi_v = tits[:11]
-                    return {"arbitro": arb, "xi_l": xi_l, "xi_v": xi_v}
+                    return {
+                        "arbitro": arb,
+                        "xi_l": xi_l,
+                        "xi_v": xi_v,
+                        "fecha_partido": fecha_arg
+                    }
         except Exception:
             pass
-    return {"arbitro": "Pendiente (1h antes)", "xi_l": [], "xi_v": []}
+    return {
+        "arbitro": "Pendiente (1h antes)",
+        "xi_l": [],
+        "xi_v": [],
+        "fecha_partido": "Prox. Fecha"
+    }
 
 
 def buscar_equipo_global(db, texto):
@@ -681,7 +702,7 @@ with tab1:
             st.session_state["ultimo_analisis"] = {
                 "liga": f"{cod_l}-{cod_v}" if es_inter else cod_l,
                 "etiqueta": etiq,
-                "fecha": datetime.date.today().strftime("%d/%m/%Y"),
+                "fecha": info_e.get("fecha_partido", "Prox. Fecha"),
                 "partido": f"{nom_l} vs {nom_v}",
                 "local": nom_l,
                 "visita": nom_v,
@@ -748,10 +769,9 @@ with tab1:
             elegidas.append(extra_p.strip())
 
         if st.button("✅ APOSTADO — GUARDAR EN AUDITORIA", type="primary", use_container_width=True):
-            hoy_s = datetime.date.today().strftime("%Y-%m-%d")
             sel_f = " + ".join(elegidas) if len(elegidas) > 0 else "Apostado Manual"
             nueva = pd.DataFrame([{
-                "Fecha": hoy_s,
+                "Fecha": ua["fecha"],
                 "Liga": ua["liga"],
                 "Partido": ua["partido"],
                 "Seleccion": sel_f,
@@ -797,7 +817,8 @@ with tab2:
         um = st.session_state["ultima_manual"]
         pick_m = st.text_input("Linea apostada:", um["resumen"])
         if st.button("✅ APOSTADO — GUARDAR MANUAL", use_container_width=True):
-            hoy_s = datetime.date.today().strftime("%Y-%m-%d")
+            tz_arg = datetime.timezone(datetime.timedelta(hours=-3))
+            hoy_s = datetime.datetime.now(tz_arg).strftime("%Y-%m-%d")
             nueva_m = pd.DataFrame([{
                 "Fecha": hoy_s,
                 "Liga": um["liga"],
