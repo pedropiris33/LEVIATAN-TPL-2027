@@ -64,22 +64,28 @@ def obtener_colores_camiseta(equipo, es_local=True):
         if k in q or q in k: return v
     return ("#00ff41", "#ffffff") if es_local else ("#38bdf8", "#ffffff")
 
+def leer_csv_web(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=6) as resp:
+        return pd.read_csv(resp, encoding="latin1")
+
 @st.cache_data(ttl=3600)
 def cargar_todas_las_ligas():
     db = {}
     for nom, cod, perf, _ in CODIGOS:
         for temp in ["2627", "2526"]:
             try:
-                d = pd.read_csv(f"{BASE_FD}mmz4281/{temp}/{cod}.csv", encoding="latin1")
+                d = leer_csv_web(f"{BASE_FD}mmz4281/{temp}/{cod}.csv")
                 if len(d) > 0 and "HomeTeam" in d.columns:
                     db[cod] = {"nombre": nom, "perfil": perf, "df": d}; break
             except Exception: pass
     for nom, cod, perf, _ in LIGAS_AMERICA:
         try:
-            d = pd.read_csv(f"{BASE_FD}new/{cod}.csv", encoding="latin1")
+            d = leer_csv_web(f"{BASE_FD}new/{cod}.csv")
             if "Home" in d.columns:
                 d = d.rename(columns={"Home": "HomeTeam", "Away": "AwayTeam", "HG": "FTHG", "AG": "FTAG"})
-            if len(d) > 0 and "HomeTeam" in d.columns:
+            d = d.dropna(subset=["HomeTeam", "AwayTeam", "FTHG", "FTAG"])
+            if len(d) > 0:
                 db[cod] = {"nombre": nom, "perfil": perf, "df": d.tail(450)}
         except Exception: pass
     return db
@@ -89,7 +95,7 @@ def cargar_csv_historico(cod):
     frames = []
     for temp in ["2425", "2526", "2627"]:
         try:
-            frames.append(pd.read_csv(f"{BASE_FD}mmz4281/{temp}/{cod}.csv", encoding="latin1"))
+            frames.append(leer_csv_web(f"{BASE_FD}mmz4281/{temp}/{cod}.csv"))
         except Exception: pass
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
