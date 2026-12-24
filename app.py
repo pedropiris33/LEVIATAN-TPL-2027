@@ -168,13 +168,15 @@ if "base_propia" not in st.session_state:
 def cargar_todas_las_ligas():
     db = {}
     for nom, cod, perf, _ in CODIGOS:
-        try:
-            url = BASE_FD + "2627/" + cod + ".csv"
-            d = pd.read_csv(url, encoding="latin1")
-            if len(d) > 0 and "HomeTeam" in d.columns:
-                db[cod] = {"nombre": nom, "perfil": perf, "df": d}
-        except Exception:
-            pass
+        for temp in ["2627", "2526"]:
+            try:
+                url = BASE_FD + temp + "/" + cod + ".csv"
+                d = pd.read_csv(url, encoding="latin1")
+                if len(d) > 0 and "HomeTeam" in d.columns:
+                    db[cod] = {"nombre": nom, "perfil": perf, "df": d}
+                    break
+            except Exception:
+                pass
     return db
 
 
@@ -246,6 +248,10 @@ def buscar_xi_arbitro_espn(cod_liga, local, visita):
 
 def buscar_equipo_global(db, texto):
     q = texto.strip().lower()
+    prefs = ["afc ", "fc ", "ac ", "cf ", "cd ", "sc ", "ud ", "as ", "ss "]
+    for pref in prefs:
+        if q.startswith(pref):
+            q = q[len(pref):].strip()
     if not q:
         return None
     for cod, info in db.items():
