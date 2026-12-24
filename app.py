@@ -3,6 +3,8 @@ import pandas as pd
 import numpy as np
 import math
 import datetime
+import urllib.request
+import json
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 
@@ -37,8 +39,8 @@ h1, h2, h3, p, label, .stMarkdown, button {
 .card-ok {
     background-color: rgba(5, 10, 7, 0.94);
     border-radius: 6px;
-    padding: 14px 18px;
-    margin-bottom: 12px;
+    padding: 12px 16px;
+    margin-bottom: 4px;
     border: 1px solid #00ff41;
     border-left: 6px solid #00ff41;
     box-shadow: 0 0 14px rgba(0, 255, 65, 0.16);
@@ -46,36 +48,37 @@ h1, h2, h3, p, label, .stMarkdown, button {
 .card-no {
     background-color: rgba(12, 4, 6, 0.94);
     border-radius: 6px;
-    padding: 14px 18px;
-    margin-bottom: 12px;
+    padding: 12px 16px;
+    margin-bottom: 4px;
     border: 1px solid #7f1d1d;
     border-left: 6px solid #ff2a55;
     box-shadow: 0 0 12px rgba(255, 42, 85, 0.14);
 }
 .card-title { font-size: 11px; font-weight: 700; color: #9ca3af; text-transform: uppercase; letter-spacing: 1.2px; }
-.card-row { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
-.card-pick-ok { font-size: 19px; font-weight: 800; color: #00ff41; text-shadow: 0 0 8px rgba(0, 255, 65, 0.35); }
-.card-pick-no { font-size: 19px; font-weight: 800; color: #ff2a55; }
-.card-pct-ok { font-size: 20px; font-weight: 800; color: #00ff41; }
-.card-pct-no { font-size: 20px; font-weight: 800; color: #ff2a55; }
-.card-sub { font-size: 12px; color: #cbd5e1; margin-top: 6px; }
-.card-ev { font-size: 11px; font-weight: 700; color: #00ff41; background-color: rgba(0, 255, 65, 0.08); border: 1px dashed #00ff41; padding: 4px 8px; border-radius: 4px; margin-top: 8px; display: inline-block; }
+.card-row { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+.card-pick-ok { font-size: 18px; font-weight: 800; color: #00ff41; text-shadow: 0 0 8px rgba(0, 255, 65, 0.35); }
+.card-pick-no { font-size: 18px; font-weight: 800; color: #ff2a55; }
+.card-pct-ok { font-size: 19px; font-weight: 800; color: #00ff41; }
+.card-pct-no { font-size: 19px; font-weight: 800; color: #ff2a55; }
+.card-sub { font-size: 12px; color: #cbd5e1; margin-top: 4px; }
+.card-ev { font-size: 11px; font-weight: 700; color: #00ff41; background-color: rgba(0, 255, 65, 0.08); border: 1px dashed #00ff41; padding: 3px 8px; border-radius: 4px; margin-top: 6px; display: inline-block; }
 .badge-ok { background-color: rgba(0, 255, 65, 0.15); color: #00ff41; border: 1px solid #00ff41; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; }
 .badge-no { background-color: rgba(255, 42, 85, 0.15); color: #ff2a55; border: 1px solid #ff2a55; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; }
 </style>
 """, unsafe_allow_html=True)
 
 CODIGOS = [
-    ("Premier League (ENG)", "E0", "A"), ("Championship (ENG)", "E1", "B"),
-    ("League One (ENG)", "E2", "B"), ("LaLiga (ESP)", "SP1", "B"),
-    ("Segunda Div (ESP)", "SP2", "C"), ("Serie A (ITA)", "I1", "B"),
-    ("Serie B (ITA)", "I2", "C"), ("Bundesliga (GER)", "D1", "A"),
-    ("Ligue 1 (FRA)", "F1", "B"), ("Primeira Liga (POR)", "P1", "B"),
-    ("Eredivisie (NED)", "N1", "A"), ("Jupiler League (BEL)", "B1", "A"),
-    ("Superliga (GRE)", "G1", "C"), ("Super Lig (TUR)", "T1", "A"),
+    ("Premier League (ENG)", "E0", "A", "eng.1"), ("Championship (ENG)", "E1", "B", "eng.2"),
+    ("League One (ENG)", "E2", "B", "eng.3"), ("LaLiga (ESP)", "SP1", "B", "esp.1"),
+    ("Segunda Div (ESP)", "SP2", "C", "esp.2"), ("Serie A (ITA)", "I1", "B", "ita.1"),
+    ("Serie B (ITA)", "I2", "C", "ita.2"), ("Bundesliga (GER)", "D1", "A", "ger.1"),
+    ("Ligue 1 (FRA)", "F1", "B", "fra.1"), ("Primeira Liga (POR)", "P1", "B", "por.1"),
+    ("Eredivisie (NED)", "N1", "A", "ned.1"), ("Jupiler League (BEL)", "B1", "A", "bel.1"),
+    ("Superliga (GRE)", "G1", "C", "gre.1"), ("Super Lig (TUR)", "T1", "A", "tur.1"),
 ]
 BASE_FD = "https://www." + "football-data.co.uk/mmz4281/"
-LIGAS_COD = {nom: (cod, perf) for nom, cod, perf in CODIGOS}
+LIGAS_COD = {nom: (cod, perf) for nom, cod, perf, _ in CODIGOS}
+ESPN_SLUGS = {cod: slug for _, cod, _, slug in CODIGOS}
 
 PERFILES = {
     "A": {"g": 1.50, "r": 13.5, "sot": 4.8, "c": 5.2, "t": 2.1, "f": 11.5},
@@ -96,7 +99,7 @@ if "base_propia" not in st.session_state:
 @st.cache_data(ttl=3600)
 def cargar_todas_las_ligas():
     db = {}
-    for nom, cod, perf in CODIGOS:
+    for nom, cod, perf, _ in CODIGOS:
         try:
             d = pd.read_csv(BASE_FD + "2627/" + cod + ".csv", encoding="latin1")
             if len(d) > 0 and "HomeTeam" in d.columns:
@@ -115,6 +118,46 @@ def cargar_csv_historico(cod):
         except Exception:
             pass
     return pd.concat(frames, ignore_index=True) if len(frames) > 0 else pd.DataFrame()
+
+def buscar_xi_arbitro_espn(cod_liga, local, visita):
+    slug = ESPN_SLUGS.get(cod_liga, "eng.1")
+    slugs_probar = [slug, "uefa.champions", "uefa.europa"] if slug not in ["uefa.champions"] else [slug]
+    loc_q = local.lower()[:5]
+    vis_q = visita.lower()[:5]
+    for sl in slugs_probar:
+        try:
+            url = f"https://espn.com{sl}/scoreboard"
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=4) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            for ev in data.get("events", []):
+                comp = ev.get("competitions", [{}])[0]
+                teams = comp.get("competitors", [])
+                if len(teams) < 2:
+                    continue
+                t0 = teams[0].get("team", {}).get("displayName", "").lower()
+                t1 = teams[1].get("team", {}).get("displayName", "").lower()
+                if (loc_q in t0 or loc_q in t1) and (vis_q in t0 or vis_q in t1):
+                    ev_id = ev.get("id")
+                    url_sum = f"https://espn.com{sl}/summary?event={ev_id}"
+                    req2 = urllib.request.Request(url_sum, headers={"User-Agent": "Mozilla/5.0"})
+                    with urllib.request.urlopen(req2, timeout=4) as resp2:
+                        sdata = json.loads(resp2.read().decode("utf-8"))
+                    officials = sdata.get("gameInfo", {}).get("officials", [])
+                    arbitro = officials[0].get("displayName", "No confirmado") if len(officials) > 0 else "No confirmado"
+                    rosters = sdata.get("rosters", [])
+                    xi_l, xi_v = [], []
+                    for ros in rosters:
+                        ha = ros.get("homeAway", "")
+                        titulares = [p.get("athlete", {}).get("lastName", p.get("athlete", {}).get("displayName", "")) for p in ros.get("roster", []) if p.get("starter")]
+                        if ha == "home":
+                            xi_l = titulares[:11]
+                        elif ha == "away":
+                            xi_v = titulares[:11]
+                    return {"arbitro": arbitro, "xi_l": xi_l, "xi_v": xi_v, "encontrado": True}
+        except Exception:
+            pass
+    return {"arbitro": "Pendiente (1h antes)", "xi_l": [], "xi_v": [], "encontrado": False}
 
 def buscar_equipo_global(db, texto):
     q = texto.strip().lower()
@@ -350,35 +393,50 @@ def analizar_cruce_general(df_l, df_v, local, visita, perf_l, perf_v, contexto="
         "brecha_ifr": brecha_ifr, "ok_1x": ok_1x, "ok_x2": ok_x2, "ok_1x2": ok_1x2
     }
 
-def dibujar_cancha_tactica(local, visita, res):
+def dibujar_cancha_tactica(local, visita, res, info_espn):
     plt.style.use("dark_background")
-    fig, ax = plt.subplots(figsize=(8, 4.0))
+    fig, ax = plt.subplots(figsize=(8, 4.6))
     fig.patch.set_facecolor("#050505")
     ax.set_facecolor("#07140b")
     ax.set_xlim(0, 100)
-    ax.set_ylim(0, 60)
+    ax.set_ylim(0, 66)
     ax.axis("off")
 
-    cancha = patches.Rectangle((4, 4), 92, 52, linewidth=1.5, edgecolor="#00ff41", facecolor="none", alpha=0.55)
+    cancha = patches.Rectangle((4, 4), 92, 54, linewidth=1.5, edgecolor="#00ff41", facecolor="none", alpha=0.55)
     ax.add_patch(cancha)
-    ax.plot([50, 50], [4, 56], color="#00ff41", linewidth=1.2, alpha=0.55)
-    circ = patches.Circle((50, 30), 8, linewidth=1.2, edgecolor="#00ff41", facecolor="none", alpha=0.55)
+    ax.plot([50, 50], [4, 58], color="#00ff41", linewidth=1.2, alpha=0.55)
+    circ = patches.Circle((50, 31), 8, linewidth=1.2, edgecolor="#00ff41", facecolor="none", alpha=0.55)
     ax.add_patch(circ)
-    ax.add_patch(patches.Rectangle((4, 16), 14, 28, linewidth=1.2, edgecolor="#00ff41", facecolor="none", alpha=0.55))
-    ax.add_patch(patches.Rectangle((82, 16), 14, 28, linewidth=1.2, edgecolor="#00ff41", facecolor="none", alpha=0.55))
+    ax.add_patch(patches.Rectangle((4, 17), 12, 28, linewidth=1.2, edgecolor="#00ff41", facecolor="none", alpha=0.55))
+    ax.add_patch(patches.Rectangle((84, 17), 12, 28, linewidth=1.2, edgecolor="#00ff41", facecolor="none", alpha=0.55))
 
-    ax.add_patch(patches.Circle((25, 34), 6.5, color="#00ff41", alpha=0.22))
-    ax.add_patch(patches.Circle((25, 34), 6.5, edgecolor="#00ff41", facecolor="none", linewidth=2))
-    ax.text(25, 34, local[:3].upper(), color="#00ff41", fontsize=13, fontweight="bold", ha="center", va="center")
-    ax.text(25, 23, f"{local}\nIFR: {res['ifr_l']:.0f} | IPA: {res['ipa_l']:.1f}", color="#e5e7eb", fontsize=9, fontweight="bold", ha="center", va="top")
+    ax.text(50, 62, f"ARBITRO: {info_espn['arbitro']}  |  xG: {res['lam_l']:.2f} - {res['lam_v']:.2f}", color="#fde047", fontsize=9.5, fontweight="bold", ha="center")
 
-    ax.add_patch(patches.Circle((75, 34), 6.5, color="#38bdf8", alpha=0.22))
-    ax.add_patch(patches.Circle((75, 34), 6.5, edgecolor="#38bdf8", facecolor="none", linewidth=2))
-    ax.text(75, 34, visita[:3].upper(), color="#38bdf8", fontsize=13, fontweight="bold", ha="center", va="center")
-    ax.text(75, 23, f"{visita}\nIFR: {res['ifr_v']:.0f} | IPA: {res['ipa_v']:.1f}", color="#e5e7eb", fontsize=9, fontweight="bold", ha="center", va="top")
+    xi_l = info_espn.get("xi_l", [])
+    xi_v = info_espn.get("xi_v", [])
 
-    ax.text(50, 48, f"xG PROYECTADO: {res['lam_l']:.2f}  -  {res['lam_v']:.2f}", color="#ffffff", fontsize=10, fontweight="bold", ha="center")
-    ax.text(50, 10, f"REMATES: {res['rem_tot']:.1f}  |  CORNERS: {res['cor_tot']:.1f}  |  TARJETAS: {res['tar_tot']:.1f}", color="#9ca3af", fontsize=8.5, ha="center")
+    if len(xi_l) >= 11 and len(xi_v) >= 11:
+        pos_l = [(9, 31), (20, 50), (20, 37), (20, 25), (20, 12), (33, 45), (33, 31), (33, 17), (44, 47), (44, 31), (44, 15)]
+        pos_v = [(91, 31), (80, 50), (80, 37), (80, 25), (80, 12), (67, 45), (67, 31), (67, 17), (56, 47), (56, 31), (56, 15)]
+        for (x, y), nom in zip(pos_l, xi_l[:11]):
+            ax.plot(x, y, "o", color="#00ff41", markersize=6)
+            ax.text(x, y - 2.6, nom[:10], color="#e5e7eb", fontsize=7, ha="center", fontweight="bold")
+        for (x, y), nom in zip(pos_v, xi_v[:11]):
+            ax.plot(x, y, "o", color="#38bdf8", markersize=6)
+            ax.text(x, y - 2.6, nom[:10], color="#e5e7eb", fontsize=7, ha="center", fontweight="bold")
+    else:
+        ax.add_patch(patches.Circle((25, 36), 6.5, color="#00ff41", alpha=0.22))
+        ax.add_patch(patches.Circle((25, 36), 6.5, edgecolor="#00ff41", facecolor="none", linewidth=2))
+        ax.text(25, 36, local[:3].upper(), color="#00ff41", fontsize=13, fontweight="bold", ha="center", va="center")
+        ax.text(25, 25, f"{local}\nIFR: {res['ifr_l']:.0f} | IPA: {res['ipa_l']:.1f}", color="#e5e7eb", fontsize=9, fontweight="bold", ha="center", va="top")
+
+        ax.add_patch(patches.Circle((75, 36), 6.5, color="#38bdf8", alpha=0.22))
+        ax.add_patch(patches.Circle((75, 36), 6.5, edgecolor="#38bdf8", facecolor="none", linewidth=2))
+        ax.text(75, 36, visita[:3].upper(), color="#38bdf8", fontsize=13, fontweight="bold", ha="center", va="center")
+        ax.text(75, 25, f"{visita}\nIFR: {res['ifr_v']:.0f} | IPA: {res['ipa_v']:.1f}", color="#e5e7eb", fontsize=9, fontweight="bold", ha="center", va="top")
+        ax.text(50, 13, "XI titulares oficiales aparecen en cancha 1h antes", color="#9ca3af", fontsize=7.5, ha="center")
+
+    ax.text(50, 6.5, f"REMATES: {res['rem_tot']:.1f}  |  CORNERS: {res['cor_tot']:.1f}  |  TARJETAS: {res['tar_tot']:.1f}", color="#9ca3af", fontsize=8.5, ha="center")
     return fig
 
 def render_card(titulo, pick, pct, aprobado, detalle, stake="", cuota_casa=0.0):
@@ -410,14 +468,14 @@ def render_card(titulo, pick, pct, aprobado, detalle, stake="", cuota_casa=0.0):
     """, unsafe_allow_html=True)
 
 st.title("🐺 LEVIATAN TLP 2027 · PRO")
-st.caption("root@leviatan:~# Buscador Interliga · Cancha Tactica · Auditoria")
+st.caption("root@leviatan:~# XI en Cancha · Arbitro Live · Auditoria Total")
 
 tab1, tab2, tab3, tab4 = st.tabs(["🔍 Buscador Pro", "🌐 Ficha Manual", "🗂️ Base Propia", "🧪 Backtest"])
 
 with tab1:
     c_top1, c_top2 = st.columns([3, 1])
     with c_top1:
-        st.caption("Escribi los equipos directo (detecta liga o cruce interliga solo):")
+        st.caption("Escribi los equipos directo (detecta liga, XI y arbitro solo):")
     with c_top2:
         if st.button("🔄 Sync"):
             st.cache_data.clear()
@@ -432,9 +490,9 @@ with tab1:
 
     c_p1, c_p2 = st.columns(2)
     with c_p1:
-        alineacion_sel = st.selectbox("Alineaciones:", ["XI Titular Confirmado", "Rotacion / Suplentes (-12% gol)", "Bajas Clave en Defensa (+12% gol)"])
+        alineacion_sel = st.selectbox("Ajuste XI:", ["XI Titular Confirmado", "Rotacion / Suplentes (-12% gol)", "Bajas Clave en Defensa (+12% gol)"])
     with c_p2:
-        arbitro_sel = st.selectbox("Arbitro:", ["Normal / Promedio", "Tarjetero / Estricto (+25% tar)", "Permisivo / Fluido (+5% ritmo)"])
+        arbitro_sel = st.selectbox("Ajuste Arbitro:", ["Normal / Promedio", "Tarjetero / Estricto (+25% tar)", "Permisivo / Fluido (+5% ritmo)"])
 
     c_p3, c_p4 = st.columns(2)
     with c_p3:
@@ -452,13 +510,14 @@ with tab1:
         enc_l = buscar_equipo_global(db_ligas, txt_local)
         enc_v = buscar_equipo_global(db_ligas, txt_visita)
         if not enc_l or not enc_v:
-            st.error("No encontre uno de los equipos en las 14 ligas europeas (proba en la pestaña 'Ficha Manual' para Egipto/Arabia/Copas).")
+            st.error("No encontre uno de los equipos en las 14 ligas europeas (proba en 'Ficha Manual' para Egipto/Arabia/Copas).")
         else:
             nom_l, cod_l, lig_nom_l, perf_l, df_l = enc_l
             nom_v, cod_v, lig_nom_v, perf_v, df_v = enc_v
             es_interliga = cod_l != cod_v
             etiqueta_comp = f"🌐 CRUCE INTERLIGA: {lig_nom_l} vs {lig_nom_v}" if es_interliga else f"🏆 {lig_nom_l}"
             res = analizar_cruce_general(df_l, df_v, nom_l, nom_v, perf_l, perf_v, contexto, bajas_fav, alineacion_sel, arbitro_sel)
+            info_espn = buscar_xi_arbitro_espn(cod_l, nom_l, nom_v)
             st.session_state["ultimo_analisis"] = {
                 "liga": f"{cod_l}-{cod_v}" if es_interliga else cod_l,
                 "etiqueta": etiqueta_comp,
@@ -466,7 +525,8 @@ with tab1:
                 "partido": f"{nom_l} vs {nom_v}",
                 "local": nom_l,
                 "visita": nom_v,
-                "res": res
+                "res": res,
+                "info_espn": info_espn
             }
 
     if "ultimo_analisis" in st.session_state:
@@ -475,59 +535,73 @@ with tab1:
         mp = res["mp"]
         mc = res["mc"]
         nom_l, nom_v = ua["local"], ua["visita"]
+        info_espn = ua.get("info_espn", {"arbitro": "Pendiente", "xi_l": [], "xi_v": []})
 
         st.markdown(f"""
         <div class="match-banner">
             <div style="font-size:11px; color:#00ff41; font-weight:800;">{ua['etiqueta']} · FECHA: {ua['fecha']}</div>
             <div style="font-size:18px; font-weight:900; color:#ffffff; margin-top:4px;">{nom_l}  🆚  {nom_v}</div>
-            <div style="font-size:11px; color:#9ca3af; margin-top:4px;">XI: {alineacion_sel} · Arbitro: {arbitro_sel}</div>
+            <div style="font-size:11px; color:#fde047; margin-top:4px;">Arbitro: {info_espn['arbitro']} · XI: {'Confirmados' if len(info_espn.get('xi_l',[]))>=11 else 'Pendiente 1h antes'}</div>
         </div>
         """, unsafe_allow_html=True)
 
-        st.pyplot(dibujar_cancha_tactica(nom_l, nom_v, res))
+        st.pyplot(dibujar_cancha_tactica(nom_l, nom_v, res, info_espn))
 
         m1, m2, m3 = st.columns(3)
         m1.metric("Poisson 1 / X / 2", f"{mp['p1']:.0f}% / {mp['px']:.0f}% / {mp['p2']:.0f}%", f"1X: {mp['p1x']:.0f}% · X2: {mp['px2']:.0f}%")
         m2.metric("Monte Carlo Combo", f"1X+O1.5: {mc['p_1x_o15']:.0f}%", f"1X+Cor: {mc['p_1x_cor']:.0f}%")
         m3.metric("Tarjetas Est.", f"{res['tar_tot']:.1f} amarillas", f"ICA: {res['ica_l']:.0f} vs {res['ica_v']:.0f}")
 
-        st.subheader("Tarjetas Francotirador + Detector +EV")
-        aprobadas_lista = []
+        st.subheader("Tarjetas + Seleccion de Lineas Apostadas")
+        lineas_elegidas = []
+
+        # 1. Goles
+        lbl_g = f"Goles Over {res['um_g']}"
         render_card("GOLES TOTALES (PISO 1.5)", f"OVER {res['um_g']}", min(res["rep_g"], res["prob_g_poisson"]), res["ok_g"], f"Poisson: {res['prob_g_poisson']:.0f}% · Casa/Fuera ind.: {res['rep_gl']:.0f}% / {res['rep_gv']:.0f}%", "Stake 3%", cuota_g_in)
-        if res["ok_g"]:
-            aprobadas_lista.append(f"Goles Over {res['um_g']}")
+        if st.checkbox(f"Marcar apostada: {lbl_g}", value=res["ok_g"], key="chk_g"):
+            lineas_elegidas.append(lbl_g)
 
+        # 2. Corners
+        lbl_c = f"Corners Over {res['um_c']}"
         render_card("CORNERS TOTALES (TECHO 6.5)", f"OVER {res['um_c']}", res["rep_c"], res["ok_c"], f"Monte Carlo: {mc['p_cor_mc']:.0f}% · Casa/Fuera ind.: {res['rep_cl']:.0f}% / {res['rep_cv']:.0f}%", "Stake 3%", cuota_c_in)
-        if res["ok_c"]:
-            aprobadas_lista.append(f"Corners Over {res['um_c']}")
+        if st.checkbox(f"Marcar apostada: {lbl_c}", value=res["ok_c"], key="chk_c"):
+            lineas_elegidas.append(lbl_c)
 
+        # 3. Goles 1T
         dl, dv = res["dl"], res["dv"]
         if len(dl["ht"]) > 0 and len(dv["ht"]) > 0:
             rep_ht = (float(np.mean(dl["ht"])) + float(np.mean(dv["ht"]))) * 50.0
             ok_ht = rep_ht >= (85.0 if "Final" in contexto else 80.0)
             render_card("GOLES 1ER TIEMPO", "OVER 0.5 1T", rep_ht, ok_ht, f"Gol antes del descanso en {rep_ht:.0f}% (casa/fuera)", "Stake 2%")
-            if ok_ht:
-                aprobadas_lista.append("Over 0.5 1T")
+            if st.checkbox("Marcar apostada: Over 0.5 1T", value=ok_ht, key="chk_ht"):
+                lineas_elegidas.append("Over 0.5 1T")
 
-        if res["ok_1x2"]:
-            pick_1x2 = f"1X {nom_l}" if res["ok_1x"] else f"X2 {nom_v}"
-            prob_1x2 = mp["p1x"] if res["ok_1x"] else mp["px2"]
-            render_card("RESULTADO FRANCOTIRADOR", f"DOBLE OPORTUNIDAD {pick_1x2}", prob_1x2, True, f"Poisson-DC: {prob_1x2:.0f}% · Brecha IFR: {res['brecha_ifr']:+.0f} pts", "Stake 3%", cuota_1x_in)
-            aprobadas_lista.append(pick_1x2)
+        # 4. Resultado 1X / X2 (siempre visible para permitir tildar manualmente aunque este bloqueado)
+        fav_loc = res["brecha_ifr"] >= 0
+        pick_1x2 = f"1X {nom_l}" if fav_loc else f"X2 {nom_v}"
+        prob_1x2 = mp["p1x"] if fav_loc else mp["px2"]
+        render_card("RESULTADO (DOBLE OPORTUNIDAD)", f"DOBLE OPORTUNIDAD {pick_1x2}", prob_1x2, res["ok_1x2"], f"Poisson-DC: {prob_1x2:.0f}% · Brecha IFR: {res['brecha_ifr']:+.0f} pts", "Stake 3%", cuota_1x_in)
+        if st.checkbox(f"Marcar apostada: {pick_1x2}", value=res["ok_1x2"], key="chk_1x2"):
+            lineas_elegidas.append(pick_1x2)
 
-        if len(aprobadas_lista) > 0:
-            if st.button("✅ APOSTADO — GUARDAR EN AUDITORIA (1-CLIC)", use_container_width=True):
-                hoy_str = datetime.date.today().strftime("%Y-%m-%d")
-                nueva_fila = pd.DataFrame([{
-                    "Fecha": hoy_str,
-                    "Liga": ua["liga"],
-                    "Partido": ua["partido"],
-                    "Seleccion": " + ".join(aprobadas_lista),
-                    "Marcador": "-",
-                    "Estado": "⏳ PENDIENTE"
-                }])
-                st.session_state.base_propia = pd.concat([nueva_fila, st.session_state.base_propia], ignore_index=True)
-                st.success(f"Registrado en Base Propia: {' + '.join(aprobadas_lista)}")
+        extra_pick = st.text_input("Agregar otra linea manual (opcional):", "")
+        if extra_pick.strip():
+            lineas_elegidas.append(extra_pick.strip())
+
+        # Boton APOSTADO siempre visible (haya o no lineas aprobadas)
+        if st.button("✅ APOSTADO — GUARDAR EN AUDITORIA (1-CLIC)", type="primary", use_container_width=True):
+            hoy_str = datetime.date.today().strftime("%Y-%m-%d")
+            sel_final = " + ".join(lineas_elegidas) if len(lineas_elegidas) > 0 else "Apostado Manual (Sin linea tildada)"
+            nueva_fila = pd.DataFrame([{
+                "Fecha": hoy_str,
+                "Liga": ua["liga"],
+                "Partido": ua["partido"],
+                "Seleccion": sel_final,
+                "Marcador": "-",
+                "Estado": "⏳ PENDIENTE"
+            }])
+            st.session_state.base_propia = pd.concat([nueva_fila, st.session_state.base_propia], ignore_index=True)
+            st.success(f"Registrado en Base Propia: {ua['partido']} -> {sel_final}")
 
 with tab2:
     st.subheader("Calculadora Ficha Web (Egipto / Arabia / Copas)")
@@ -626,32 +700,4 @@ with tab4:
                     loc, vis = fila["HomeTeam"], fila["AwayTeam"]
                     g_real = float(fila["FTHG"]) + float(fila["FTAG"])
                     cor_real = (float(fila["HC"]) + float(fila["AC"])) if ("HC" in fila and pd.notna(fila["HC"])) else np.nan
-                    res_1x2 = "1" if fila["FTHG"] > fila["FTAG"] else ("X" if fila["FTHG"] == fila["FTAG"] else "2")
-
-                    r = analizar_cruce_general(df_pasado, df_pasado, loc, vis, perf_bt, perf_bt)
-                    if r["ok_g"]:
-                        registros.append({"Partido": f"{loc} vs {vis}", "Mercado": f"Goles Over {r['um_g']}", "Real": f"{int(fila['FTHG'])}-{int(fila['FTAG'])}", "Acierto": g_real > r["um_g"]})
-                    if r["ok_c"] and pd.notna(cor_real):
-                        registros.append({"Partido": f"{loc} vs {vis}", "Mercado": f"Corners Over {r['um_c']}", "Real": f"{int(cor_real)} cor", "Acierto": cor_real > r["um_c"]})
-                    if r["ok_1x"]:
-                        registros.append({"Partido": f"{loc} vs {vis}", "Mercado": f"1X ({loc})", "Real": f"{int(fila['FTHG'])}-{int(fila['FTAG'])}", "Acierto": res_1x2 in ["1", "X"]})
-                    elif r["ok_x2"]:
-                        registros.append({"Partido": f"{loc} vs {vis}", "Mercado": f"X2 ({vis})", "Real": f"{int(fila['FTHG'])}-{int(fila['FTAG'])}", "Acierto": res_1x2 in ["2", "X"]})
-
-                if len(registros) == 0:
-                    st.info("Los filtros francotirador bloquearon todos los partidos de ese tramo.")
-                else:
-                    df_res = pd.DataFrame(registros)
-                    tasa = df_res["Acierto"].mean() * 100.0
-                    c_m1, c_m2, c_m3 = st.columns(3)
-                    c_m1.metric("Partidos Evaluados", eval_n)
-                    c_m2.metric("Selecciones Aprobadas", len(df_res))
-                    c_m3.metric("Efectividad Real", f"{tasa:.1f}%")
-
-                    resumen_m = df_res.groupby("Mercado")["Acierto"].agg(["count", "sum", "mean"]).reset_index()
-                    resumen_m["Efectividad %"] = (resumen_m["mean"] * 100).round(1)
-                    resumen_m.columns = ["Mercado", "Jugadas", "Aciertos", "Media", "Efectividad %"]
-                    st.dataframe(resumen_m[["Mercado", "Jugadas", "Aciertos", "Efectividad %"]], use_container_width=True)
-
-                    df_res["Estado"] = df_res["Acierto"].apply(lambda x: "✅ VERDE" if x else "❌ ROJO")
-                    st.dataframe(df_res[["Partido", "Mercado", "Real", "Estado"]].tail(100), use_container_width=True)
+                    res_1x2 = "1" if fila["FTHG"] > fila["FT
