@@ -4,20 +4,54 @@ import numpy as np
 import math
 import matplotlib.pyplot as plt
 
-st.set_page_config(page_title="LEVIATAN TLP 2027 v5.0", page_icon="⚡", layout="centered")
+st.set_page_config(page_title="LEVIATAN TLP 2027 · KALI EDITION", page_icon="🐺", layout="centered")
 
 st.markdown("""
 <style>
-.card { background-color: #ffffff; border-radius: 12px; padding: 16px 20px; margin-bottom: 12px; border: 1px solid #e2e8f0; box-shadow: 0 2px 6px rgba(0,0,0,0.05); color: #0f172a; }
-.card-title { font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; }
-.card-row { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
-.card-pick { font-size: 20px; font-weight: 800; color: #0f172a; }
-.card-pct-ok { font-size: 20px; font-weight: 800; color: #16a34a; }
-.card-pct-no { font-size: 20px; font-weight: 800; color: #dc2626; }
-.card-sub { font-size: 13px; color: #475569; margin-top: 6px; }
-.card-ev { font-size: 12px; font-weight: 700; color: #0369a1; background-color: #e0f2fe; padding: 4px 8px; border-radius: 6px; margin-top: 6px; display: inline-block; }
-.badge-ok { background-color: #dcfce7; color: #15803d; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
-.badge-no { background-color: #fee2e2; color: #b91c1c; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+.stApp {
+    background-color: #000000;
+    background-image:
+        radial-gradient(circle at 50% 45%, rgba(0, 255, 65, 0.05) 0%, rgba(0, 0, 0, 0.96) 75%),
+        url("data:image/svg+xml;utf8,<svg xmlns='http://w3.org' viewBox='0 0 240 240'><g fill='none' stroke='%236b7280' stroke-width='2.2' stroke-opacity='0.22'><path d='M55,35 L85,80 L40,105 L65,155 L120,195 L175,155 L200,105 L155,80 L185,35 L140,70 L100,70 Z'/><polygon points='85,105 102,115 88,122' fill='%236b7280' fill-opacity='0.25'/><polygon points='155,105 138,115 152,122' fill='%236b7280' fill-opacity='0.25'/><polyline points='95,148 120,165 145,148'/><line x1='120' y1='165' x2='120' y2='195'/></g></svg>");
+    background-repeat: no-repeat;
+    background-position: center center;
+    background-attachment: fixed;
+    background-size: cover, 330px 330px;
+    font-family: 'Courier New', Courier, monospace;
+    color: #e5e7eb;
+}
+h1, h2, h3, p, label, .stMarkdown, button {
+    font-family: 'Courier New', Courier, monospace !important;
+    color: #e5e7eb !important;
+}
+.card-ok {
+    background-color: rgba(5, 10, 7, 0.92);
+    border-radius: 6px;
+    padding: 14px 18px;
+    margin-bottom: 12px;
+    border: 1px solid #00ff41;
+    border-left: 6px solid #00ff41;
+    box-shadow: 0 0 14px rgba(0, 255, 65, 0.16);
+}
+.card-no {
+    background-color: rgba(12, 4, 6, 0.92);
+    border-radius: 6px;
+    padding: 14px 18px;
+    margin-bottom: 12px;
+    border: 1px solid #7f1d1d;
+    border-left: 6px solid #ff2a55;
+    box-shadow: 0 0 12px rgba(255, 42, 85, 0.14);
+}
+.card-title { font-size: 11px; font-weight: 700; color: #9ca3af; text-transform: uppercase; letter-spacing: 1.2px; }
+.card-row { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; }
+.card-pick-ok { font-size: 19px; font-weight: 800; color: #00ff41; text-shadow: 0 0 8px rgba(0, 255, 65, 0.35); }
+.card-pick-no { font-size: 19px; font-weight: 800; color: #ff2a55; }
+.card-pct-ok { font-size: 20px; font-weight: 800; color: #00ff41; }
+.card-pct-no { font-size: 20px; font-weight: 800; color: #ff2a55; }
+.card-sub { font-size: 12px; color: #cbd5e1; margin-top: 6px; }
+.card-ev { font-size: 11px; font-weight: 700; color: #00ff41; background-color: rgba(0, 255, 65, 0.08); border: 1px dashed #00ff41; padding: 4px 8px; border-radius: 4px; margin-top: 8px; display: inline-block; }
+.badge-ok { background-color: rgba(0, 255, 65, 0.15); color: #00ff41; border: 1px solid #00ff41; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; }
+.badge-no { background-color: rgba(255, 42, 85, 0.15); color: #ff2a55; border: 1px solid #ff2a55; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -264,6 +298,8 @@ def analizar_cruce(df_hist, local, visita, perfil_def, contexto="Liga Normal", b
 
 def render_card(titulo, pick, pct, aprobado, detalle, stake="", cuota_casa=0.0):
     badge = f'<span class="badge-ok">APROBADA - {stake}</span>' if aprobado else '<span class="badge-no">NO APROBADA</span>'
+    card_class = "card-ok" if aprobado else "card-no"
+    pick_class = "card-pick-ok" if aprobado else "card-pick-no"
     pct_class = "card-pct-ok" if aprobado else "card-pct-no"
     cuota_justa = 100.0 / max(pct, 1.0)
     cuota_valor = cuota_justa * 1.04
@@ -276,20 +312,20 @@ def render_card(titulo, pick, pct, aprobado, detalle, stake="", cuota_casa=0.0):
             if edge > 0:
                 ev_html = f'<div class="card-ev">🔥 VALOR +EV: +{edge:.1f}% · Kelly 1/4: {min(4.0, kelly):.1f}% banca (Justa: {cuota_justa:.2f})</div>'
             else:
-                ev_html = f'<div class="card-ev">⚠️ CUOTA RECORTADA POR CASINO ({cuota_casa:.2f} < Justa {cuota_justa:.2f})</div>'
+                ev_html = f'<div class="card-ev">⚠️ CUOTA RECORTADA ({cuota_casa:.2f} < Justa {cuota_justa:.2f})</div>'
         else:
             ev_html = f'<div class="card-ev">🎯 Cuota Justa: {cuota_justa:.2f} · Entrar si casa paga >= {cuota_valor:.2f}</div>'
     st.markdown(f"""
-    <div class="card">
+    <div class="{card_class}">
         <div class="card-row"><span class="card-title">{titulo}</span>{badge}</div>
-        <div class="card-row"><span class="card-pick">{pick}</span><span class="{pct_class}">{pct:.0f}%</span></div>
+        <div class="card-row"><span class="{pick_class}">{pick}</span><span class="{pct_class}">{pct:.0f}%</span></div>
         <div class="card-sub">{detalle}</div>
         {ev_html}
     </div>
     """, unsafe_allow_html=True)
 
-st.title("⚡ LEVIATAN TLP 2027 · v5.0")
-st.caption("Edicion Pinnacle · Monte Carlo 10.000 Sims · Valor +EV & Kelly")
+st.title("🐺 LEVIATAN TLP 2027 · KALI")
+st.caption("root@leviatan:~# Monte Carlo 10k · Poisson-DC · Valor +EV")
 
 tab1, tab2, tab3, tab4 = st.tabs(["📊 Ligas (Auto)", "🌐 Ficha Manual", "🗂️ Base Propia", "🧪 Backtest Masivo"])
 
@@ -329,7 +365,7 @@ with tab1:
             cuota_c_in = q2.number_input("Cuota Corners:", 0.0, 10.0, 0.0, step=0.05)
             cuota_1x_in = q3.number_input("Cuota 1X / X2:", 0.0, 10.0, 0.0, step=0.05)
 
-        if st.button("🚀 EJECUTAR LEVIATAN v5.0 (MONTE CARLO)", type="primary", use_container_width=True):
+        if st.button("🚀 EJECUTAR LEVIATAN KALI", type="primary", use_container_width=True):
             res = analizar_cruce(df, local, visita, perfil_def, contexto, bajas_fav)
             mp = res["mp"]
             mc = res["mc"]
@@ -355,10 +391,11 @@ with tab1:
                 prob_1x2 = mp["p1x"] if res["ok_1x"] else mp["px2"]
                 render_card("RESULTADO FRANCOTIRADOR", pick_1x2, prob_1x2, True, f"Poisson-DC: {prob_1x2:.0f}% · Brecha IFR: {res['brecha_ifr']:+.0f} pts", "Stake 3%", cuota_1x_in)
 
+            plt.style.use("dark_background")
             fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(8, 3.2))
-            ax1.bar([local[:10], visita[:10]], [res["rf_l"], res["rf_v"]], color=["#1e293b", "#3b82f6"])
+            ax1.bar([local[:10], visita[:10]], [res["rf_l"], res["rf_v"]], color=["#00ff41", "#38bdf8"])
             ax1.set_title("Remates (Casa vs Fuera)")
-            ax2.bar([local[:10], visita[:10]], [res["cf_l"], res["cf_v"]], color=["#16a34a", "#f59e0b"])
+            ax2.bar([local[:10], visita[:10]], [res["cf_l"], res["cf_v"]], color=["#00ff41", "#f59e0b"])
             ax2.set_title("Corners (Casa vs Fuera)")
             st.pyplot(fig)
 
