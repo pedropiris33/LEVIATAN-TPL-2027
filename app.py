@@ -21,16 +21,20 @@ st.markdown("""
 h1, h2, h3, p, label, .stMarkdown, button { font-family: 'Courier New', monospace !important; color: #e5e7eb !important; }
 .match-banner { background: #0d1117; border: 1px solid #334155; border-radius: 10px; padding: 14px; text-align: center; margin-bottom: 14px; }
 .card-ok { background-color: #050a07; border-radius: 6px; padding: 12px 16px; margin-bottom: 4px; border: 1px solid #00ff41; border-left: 6px solid #00ff41; }
+.card-warn { background-color: #120d03; border-radius: 6px; padding: 12px 16px; margin-bottom: 4px; border: 1px solid #f59e0b; border-left: 6px solid #f59e0b; }
 .card-no { background-color: #0c0406; border-radius: 6px; padding: 12px 16px; margin-bottom: 4px; border: 1px solid #7f1d1d; border-left: 6px solid #ff2a55; }
 .card-title { font-size: 11px; font-weight: 700; color: #9ca3af; text-transform: uppercase; }
 .card-row { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
 .card-pick-ok { font-size: 18px; font-weight: 800; color: #00ff41; }
+.card-pick-warn { font-size: 18px; font-weight: 800; color: #fbbf24; }
 .card-pick-no { font-size: 18px; font-weight: 800; color: #ff2a55; }
 .card-pct-ok { font-size: 19px; font-weight: 800; color: #00ff41; }
+.card-pct-warn { font-size: 19px; font-weight: 800; color: #fbbf24; }
 .card-pct-no { font-size: 19px; font-weight: 800; color: #ff2a55; }
 .card-sub { font-size: 12px; color: #cbd5e1; margin-top: 4px; }
 .card-ev { font-size: 11px; font-weight: 700; color: #00ff41; border: 1px dashed #00ff41; padding: 3px 8px; border-radius: 4px; margin-top: 6px; display: inline-block; }
 .badge-ok { color: #00ff41; border: 1px solid #00ff41; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; }
+.badge-warn { color: #fbbf24; border: 1px solid #fbbf24; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; }
 .badge-no { color: #ff2a55; border: 1px solid #ff2a55; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; }
 </style>
 """, unsafe_allow_html=True)
@@ -82,6 +86,7 @@ def analizar_cruce_general(df_l, df_v, local, visita, perf_l, perf_v, contexto="
     sf_l, _, _ = time_decay_anti_inflacion(dl["sf"], pl["sot"]); sc_l, _, _ = time_decay_anti_inflacion(dl["sc"], pl["sot"])
     sf_v, _, _ = time_decay_anti_inflacion(dv["sf"], pv["sot"]); sc_v, _, _ = time_decay_anti_inflacion(dv["sc"], pv["sot"])
     sot_l = (calibrar(sf_l, pl["sot"]) * calibrar(sc_v, pv["sot"])) / p_avg["sot"]; sot_v = (calibrar(sf_v, pv["sot"]) * calibrar(sc_l, pl["sot"])) / p_avg["sot"]
+    sot_tot = (sot_l + sot_v) * factor_pace
     cf_l, std_cl, _ = time_decay_anti_inflacion(dl["cf"], pl["c"]); cc_l, _, _ = time_decay_anti_inflacion(dl["cc"], pl["c"])
     cf_v, std_cv, _ = time_decay_anti_inflacion(dv["cf"], pv["c"]); cc_v, _, _ = time_decay_anti_inflacion(dv["cc"], pv["c"])
     vol_cor = (std_cl + std_cv) / 2.0
@@ -105,7 +110,9 @@ def analizar_cruce_general(df_l, df_v, local, visita, perf_l, perf_v, contexto="
     rep_gl = float(np.mean([1 if x > 1.5 else 0 for x in g_l])) * 100.0 if g_l else 0.0
     rep_gv = float(np.mean([1 if x > 1.5 else 0 for x in g_v])) * 100.0 if g_v else 0.0
     rep_g = (rep_gl + rep_gv) / 2.0
-    ok_g = (mp["po15"] >= 80.0) and (rep_gl >= 75.0) and (rep_gv >= 75.0) and (rep_g >= 82.0)
+    alerta_00 = (mp["p00"] >= 11.0) or (sot_tot < 6.8) or ("Final" in contexto)
+    ok_g = (not alerta_00) and (mp["po15"] >= 80.0) and (rep_gl >= 75.0) and (rep_gv >= 75.0) and (rep_g >= 82.0)
+    escudo_10 = (not ok_g) and (not alerta_00) and (mp["po15"] >= 68.0) and (mp["po05"] >= 90.0)
 
     c_l = [a + b for a, b in zip(dl["cf"], dl["cc"])]; c_v = [a + b for a, b in zip(dv["cf"], dv["cc"])]
     ok_c, um_c, rep_c, rep_cl, rep_cv = False, 6.5, 0.0, 0.0, 0.0
@@ -118,7 +125,7 @@ def analizar_cruce_general(df_l, df_v, local, visita, perf_l, perf_v, contexto="
     brecha = ifr_l - ifr_v
     ok_1x = (brecha >= 16.0) and (mp["p1x"] >= 81.0) and ("Final" not in contexto)
     ok_x2 = (brecha <= -25.0) and (mp["px2"] >= 83.0) and ("Final" not in contexto)
-    return {"dl": dl, "dv": dv, "lam_l": lam_l, "lam_v": lam_v, "mp": mp, "mc": mc, "rem_tot": rem_tot, "cor_tot": cor_tot, "tar_tot": tar_tot, "ifr_l": ifr_l, "ifr_v": ifr_v, "ipa_l": ipa_l, "ipa_v": ipa_v, "ica_l": ica_l, "ica_v": ica_v, "um_g": 1.5, "rep_g": rep_g, "rep_gl": rep_gl, "rep_gv": rep_gv, "prob_g_poisson": mp["po15"], "ok_g": ok_g, "um_c": um_c, "rep_c": rep_c, "rep_cl": rep_cl, "rep_cv": rep_cv, "ok_c": ok_c, "brecha_ifr": brecha, "ok_1x": ok_1x, "ok_x2": ok_x2, "ok_1x2": ok_1x or ok_x2}
+    return {"dl": dl, "dv": dv, "lam_l": lam_l, "lam_v": lam_v, "mp": mp, "mc": mc, "rem_tot": rem_tot, "sot_tot": sot_tot, "cor_tot": cor_tot, "tar_tot": tar_tot, "ifr_l": ifr_l, "ifr_v": ifr_v, "ipa_l": ipa_l, "ipa_v": ipa_v, "ica_l": ica_l, "ica_v": ica_v, "um_g": 1.5, "rep_g": rep_g, "rep_gl": rep_gl, "rep_gv": rep_gv, "prob_g_poisson": mp["po15"], "ok_g": ok_g, "escudo_10": escudo_10, "alerta_00": alerta_00, "um_c": um_c, "rep_c": rep_c, "rep_cl": rep_cl, "rep_cv": rep_cv, "ok_c": ok_c, "brecha_ifr": brecha, "ok_1x": ok_1x, "ok_x2": ok_x2, "ok_1x2": ok_1x or ok_x2}
 
 def dibujar_cancha_tactica(local, visita, res, info_espn):
     plt.style.use("dark_background")
@@ -147,14 +154,18 @@ def dibujar_cancha_tactica(local, visita, res, info_espn):
         ax.text(75, 36, visita[:3].upper(), color=("#000000" if c_v1 == "#FFFFFF" else "#FFFFFF"), fontsize=13, fontweight="bold", ha="center", va="center")
         ax.text(75, 25, f"{visita}\nIFR: {res['ifr_v']:.0f} | IPA: {res['ipa_v']:.1f}", color="#e5e7eb", fontsize=9, ha="center", va="top")
         ax.text(50, 13, "XI oficiales se dibujan en cancha 1h antes", color="#9ca3af", fontsize=7.5, ha="center")
-    ax.text(50, 6.5, f"REM: {res['rem_tot']:.1f} | COR: {res['cor_tot']:.1f} | TAR: {res['tar_tot']:.1f}", color="#9ca3af", fontsize=8.5, ha="center")
+    ax.text(50, 6.5, f"REM: {res['rem_tot']:.1f} | SOT: {res['sot_tot']:.1f} | COR: {res['cor_tot']:.1f}", color="#9ca3af", fontsize=8.5, ha="center")
     return fig
 
-def render_card(titulo, pick, pct, aprobado, detalle, stake="", cuota_casa=0.0):
-    badge = f'<span class="badge-ok">APROBADA - {stake}</span>' if aprobado else '<span class="badge-no">NO APROBADA</span>'
-    c_cls, p_cls, pct_cls = ("card-ok", "card-pick-ok", "card-pct-ok") if aprobado else ("card-no", "card-pick-no", "card-pct-no")
+def render_card(titulo, pick, pct, estado_tipo, detalle, stake="", cuota_casa=0.0):
+    if estado_tipo == "OK":
+        badge, c_cls, p_cls, pct_cls = f'<span class="badge-ok">APROBADA - {stake}</span>', "card-ok", "card-pick-ok", "card-pct-ok"
+    elif estado_tipo == "WARN":
+        badge, c_cls, p_cls, pct_cls = f'<span class="badge-warn">ESCUDO 1-0 - {stake}</span>', "card-warn", "card-pick-warn", "card-pct-warn"
+    else:
+        badge, c_cls, p_cls, pct_cls = '<span class="badge-no">NO APROBADA</span>', "card-no", "card-pick-no", "card-pct-no"
     c_justa = 100.0 / max(pct, 1.0); ev_html = ""
-    if aprobado:
+    if estado_tipo in ["OK", "WARN"]:
         if cuota_casa > 1.0:
             edge = (((pct / 100.0) * cuota_casa) - 1.0) * 100.0
             ev_html = f'<div class="card-ev">VALOR +EV: +{edge:.1f}% (Justa: {c_justa:.2f})</div>' if edge > 0 else f'<div class="card-ev">CUOTA RECORTADA (Justa: {c_justa:.2f})</div>'
@@ -163,7 +174,7 @@ def render_card(titulo, pick, pct, aprobado, detalle, stake="", cuota_casa=0.0):
     st.markdown(f'<div class="{c_cls}"><div class="card-row"><span class="card-title">{titulo}</span>{badge}</div><div class="card-row"><span class="{p_cls}">{pick}</span><span class="{pct_cls}">{pct:.0f}%</span></div><div class="card-sub">{detalle}</div>{ev_html}</div>', unsafe_allow_html=True)
 
 st.title("🐺 LEVIATAN TLP 2027")
-st.caption("root@leviatan:~# Camisetas · XI Live · Auditoria")
+st.caption("root@leviatan:~# Radar 0-0 · Escudo 1.0 · Auditoria")
 tab1, tab2, tab3, tab4 = st.tabs(["🔍 Buscador", "🌐 Manual", "🗂️ Base Propia", "🧪 Backtest"])
 
 with tab1:
@@ -182,7 +193,7 @@ with tab1:
     bajas_fav = c_p4.number_input("Bajas fav:", 0, 15, 0)
     with st.expander("💰 Comparador de Cuotas (+EV)"):
         q1, q2, q3 = st.columns(3)
-        cuota_g_in = q1.number_input("Cuota O1.5:", 0.0, 10.0, 0.0, step=0.05)
+        cuota_g_in = q1.number_input("Cuota Goles:", 0.0, 10.0, 0.0, step=0.05)
         cuota_c_in = q2.number_input("Cuota Cor:", 0.0, 10.0, 0.0, step=0.05)
         cuota_1x_in = q3.number_input("Cuota 1X/X2:", 0.0, 10.0, 0.0, step=0.05)
 
@@ -204,20 +215,31 @@ with tab1:
         st.pyplot(dibujar_cancha_tactica(nom_l, nom_v, res, info_e))
         m1, m2, m3 = st.columns(3)
         m1.metric("1 / X / 2", f"{mp['p1']:.0f}/{mp['px']:.0f}/{mp['p2']:.0f}%", f"1X: {mp['p1x']:.0f}%")
-        m2.metric("MC Combo", f"1X+O1.5: {mc['p_1x_o15']:.0f}%", f"1X+Cor: {mc['p_1x_cor']:.0f}%")
+        m2.metric("P(0-0) / O0.5", f"{mp['p00']:.1f}% / {mp['po05']:.0f}%", f"SOT: {res['sot_tot']:.1f}")
         m3.metric("Tarjetas", f"{res['tar_tot']:.1f}", f"ICA: {res['ica_l']:.0f}-{res['ica_v']:.0f}")
 
         st.subheader("Seleccion de Lineas Apostadas")
         elegidas = []
-        render_card("GOLES TOTALES", f"OVER {res['um_g']}", min(res["rep_g"], res["prob_g_poisson"]), res["ok_g"], f"Poisson: {res['prob_g_poisson']:.0f}% · Ind: {res['rep_gl']:.0f}%/{res['rep_gv']:.0f}%", "Stake 3%", cuota_g_in)
-        if st.checkbox(f"Apostada: Goles Over {res['um_g']}", value=res["ok_g"], key="chk_g"): elegidas.append(f"Goles Over {res['um_g']}")
-        render_card("CORNERS TOTALES", f"OVER {res['um_c']}", res["rep_c"], res["ok_c"], f"MC: {mc['p_cor_mc']:.0f}% · Ind: {res['rep_cl']:.0f}%/{res['rep_cv']:.0f}%", "Stake 3%", cuota_c_in)
+        if res["alerta_00"]:
+            render_card("GOLES (🚨 ALERTA RIESGO 0-0)", "NO TOCAR GOLES", mp["po15"], "NO", f"P(0-0): {mp['p00']:.1f}% · SOT: {res['sot_tot']:.1f} · Bloqueado por sequia")
+            lbl_g, val_g = "Goles Over 1.5", False
+        elif res["escudo_10"]:
+            render_card("GOLES (ESCUDO CONTRA 1-0)", "OVER 1.0 ASIATICO", mp["po05"], "WARN", f"Reembolso con 1 gol · P(1+ Gol): {mp['po05']:.0f}% · O1.5: {mp['po15']:.0f}%", "Stake 2%", cuota_g_in)
+            lbl_g, val_g = "Goles Over 1.0 Asiatico", True
+        else:
+            render_card("GOLES TOTALES (PISO 1.5)", "OVER 1.5", min(res["rep_g"], mp["po15"]), "OK" if res["ok_g"] else "NO", f"Poisson: {mp['po15']:.0f}% · Ind: {res['rep_gl']:.0f}%/{res['rep_gv']:.0f}%", "Stake 3%", cuota_g_in)
+            lbl_g, val_g = "Goles Over 1.5", res["ok_g"]
+        if st.checkbox(f"Apostada: {lbl_g}", value=val_g, key="chk_g"): elegidas.append(lbl_g)
+
+        render_card("CORNERS TOTALES", f"OVER {res['um_c']}", res["rep_c"], "OK" if res["ok_c"] else "NO", f"MC: {mc['p_cor_mc']:.0f}% · Ind: {res['rep_cl']:.0f}%/{res['rep_cv']:.0f}%", "Stake 3%", cuota_c_in)
         if st.checkbox(f"Apostada: Corners Over {res['um_c']}", value=res["ok_c"], key="chk_c"): elegidas.append(f"Corners Over {res['um_c']}")
+
         fav_loc = res["brecha_ifr"] >= 0
         pick_1x2 = f"1X {nom_l}" if fav_loc else f"X2 {nom_v}"
         prob_1x2 = mp["p1x"] if fav_loc else mp["px2"]
-        render_card("DOBLE OPORTUNIDAD", pick_1x2, prob_1x2, res["ok_1x2"], f"Poisson: {prob_1x2:.0f}% · Brecha: {res['brecha_ifr']:+.0f}", "Stake 3%", cuota_1x_in)
+        render_card("DOBLE OPORTUNIDAD", pick_1x2, prob_1x2, "OK" if res["ok_1x2"] else "NO", f"Poisson: {prob_1x2:.0f}% · Brecha: {res['brecha_ifr']:+.0f}", "Stake 3%", cuota_1x_in)
         if st.checkbox(f"Apostada: {pick_1x2}", value=res["ok_1x2"], key="chk_1x2"): elegidas.append(pick_1x2)
+
         extra_p = st.text_input("Otra linea manual (opcional):", "")
         if extra_p.strip(): elegidas.append(extra_p.strip())
         if st.button("✅ APOSTADO — GUARDAR EN AUDITORIA", type="primary", use_container_width=True):
@@ -225,7 +247,7 @@ with tab1:
             xi_str = f"{nom_l}: {', '.join(info_e['xi_l'])} | {nom_v}: {', '.join(info_e['xi_v'])}" if len(info_e.get("xi_l", [])) >= 11 else "XI no confirmado aun"
             nueva = pd.DataFrame([{"Fecha": ua["fecha"], "Liga": ua["liga"], "Partido": ua["partido"], "Seleccion": sel_f, "XI_Guardado": xi_str, "Marcador": "-", "Estado": "PENDIENTE"}])
             st.session_state.base_propia = pd.concat([nueva, st.session_state.base_propia], ignore_index=True)
-            st.success(f"Guardado con XI: {ua['partido']} -> {sel_f}")
+            st.success(f"Guardado: {ua['partido']} -> {sel_f}")
 
 with tab2:
     st.subheader("Calculadora Ficha Web")
@@ -236,7 +258,7 @@ with tab2:
     if st.button("⚡ Calcular Ficha"):
         pw = PERFILES[perfil_w]; gl_p = (calibrar(gfl_w, pw["g"]) * calibrar(gcv_w, pw["g"])) / pw["g"]; gv_p = (calibrar(gfv_w, pw["g"]) * calibrar(gcl_w, pw["g"])) / pw["g"]
         mp_w = matriz_poisson_dc(gl_p, gv_p); ct_p = calibrar(cl_w, pw["c"]) + calibrar(cv_w, pw["c"])
-        res_m = f"1X: {mp_w['p1x']:.0f}% | O1.5: {mp_w['po15']:.0f}% | Cor: {ct_p:.1f}"
+        res_m = f"1X: {mp_w['p1x']:.0f}% | O1.5: {mp_w['po15']:.0f}% | P(0-0): {mp_w['p00']:.1f}% | Cor: {ct_p:.1f}"
         st.session_state["ultima_manual"] = {"liga": liga_w, "partido": f"{eq_l_w} vs {eq_v_w}", "resumen": res_m}
         st.success(f"{eq_l_w} vs {eq_v_w}: Goles {gl_p+gv_p:.2f} | {res_m}")
     if "ultima_manual" in st.session_state:
@@ -275,7 +297,7 @@ with tab4:
                     c_r = (float(f["HC"]) + float(f["AC"])) if ("HC" in f and pd.notna(f["HC"])) else np.nan
                     r12 = "1" if hg > ag else ("X" if hg == ag else "2"); m_s = f"{int(hg)}-{int(ag)}"
                     r = analizar_cruce_general(df_pas, df_pas, loc, vis, perf_bt, perf_bt)
-                    if r["ok_g"]: regs.append({"Partido": f"{loc} vs {vis}", "Mercado": f"Goles Over {r['um_g']}", "Real": m_s, "Acierto": (hg + ag) > r["um_g"]})
+                    if r["ok_g"]: regs.append({"Partido": f"{loc} vs {vis}", "Mercado": "Goles Over 1.5", "Real": m_s, "Acierto": (hg + ag) > 1.5})
                     if r["ok_c"] and pd.notna(c_r): regs.append({"Partido": f"{loc} vs {vis}", "Mercado": f"Corners Over {r['um_c']}", "Real": f"{int(c_r)} cor", "Acierto": c_r > r["um_c"]})
                     if r["ok_1x"]: regs.append({"Partido": f"{loc} vs {vis}", "Mercado": f"1X ({loc})", "Real": m_s, "Acierto": r12 in ["1", "X"]})
                     elif r["ok_x2"]: regs.append({"Partido": f"{loc} vs {vis}", "Mercado": f"X2 ({vis})", "Real": m_s, "Acierto": r12 in ["2", "X"]})
