@@ -87,7 +87,7 @@ if "base_propia" not in st.session_state:
 
 def extraer_condicion(sub, es_local_fijo):
     gf, gc, rf, rc, sf, sc = [], [], [], [], [], []
-    cf, cc, tf, ff, ht_gol, pts = [], [], [], [], [], []
+    cf, cc, tf, tc, ff, pts = [], [], [], [], [], []
     for _, r in sub.iterrows():
         g_f = float(r["FTHG"] if es_local_fijo else r["FTAG"])
         g_c = float(r["FTAG"] if es_local_fijo else r["FTHG"])
@@ -105,15 +105,25 @@ def extraer_condicion(sub, es_local_fijo):
             cc.append(float(r["AC"] if es_local_fijo else r["HC"]))
         if "HY" in r and pd.notna(r["HY"]):
             tf.append(float(r["HY"] if es_local_fijo else r["AY"]))
+            tc.append(float(r["AY"] if es_local_fijo else r["HY"]))
         if "HF" in r and pd.notna(r["HF"]):
             ff.append(float(r["HF"] if es_local_fijo else r["AF"]))
-        if "HTHG" in r and pd.notna(r["HTHG"]):
-            ht_gol.append(1.0 if (float(r["HTHG"]) + float(r["HTAG"])) >= 1 else 0.0)
     return {
         "gf": gf, "gc": gc, "rf": rf, "rc": rc,
         "sf": sf, "sc": sc, "cf": cf, "cc": cc,
-        "tf": tf, "ff": ff, "ht": ht_gol, "pts": pts
+        "tf": tf, "tc": tc, "ff": ff, "pts": pts
     }
+
+def evaluar_linea_mercado(serie_l, serie_v, proy_tot, divisor_seg):
+    if not serie_l or not serie_v or proy_tot <= 0:
+        return False, 0.5, 0.0, 0.0, 0.0
+    um = math.floor(proy_tot / divisor_seg) + 0.5
+    um = max(0.5, um)
+    rep_l = float(np.mean([1 if x > um else 0 for x in serie_l])) * 100.0
+    rep_v = float(np.mean([1 if x > um else 0 for x in serie_v])) * 100.0
+    rep = (rep_l + rep_v) / 2.0
+    ok = (rep_l >= 75.0) and (rep_v >= 75.0) and (rep >= 80.0)
+    return ok, um, rep, rep_l, rep_v
 
 def analizar_cruce_general(df_l, df_v, local, visita, perf_l, perf_v, contexto="Liga Normal", bajas_fav=0, alineacion="XI Titular", arbitro="Normal"):
     pl, pv = PERFILES[perf_l], PERFILES[perf_v]
@@ -220,6 +230,18 @@ def analizar_cruce_general(df_l, df_v, local, visita, perf_l, perf_v, contexto="
         rep_c = (rep_cl + rep_cv) / 2.0
         ok_c = (rep_cl >= 75.0) and (rep_cv >= 75.0) and (rep_c >= 80.0)
 
+    rem_l = [a + b for a, b in zip(dl["rf"], dl["rc"])]
+    rem_v = [a + b for a, b in zip(dv["rf"], dv["rc"])]
+    ok_rem, um_rem, rep_rem, rep_reml, rep_remv = evaluar_linea_mercado(rem_l, rem_v, rem_tot, 1.24)
+
+    sot_l_arr = [a + b for a, b in zip(dl["sf"], dl["sc"])]
+    sot_v_arr = [a + b for a, b in zip(dv["sf"], dv["sc"])]
+    ok_sot, um_sot, rep_sot, rep_sotl, rep_sotv = evaluar_linea_mercado(sot_l_arr, sot_v_arr, sot_tot, 1.28)
+
+    tar_l_arr = [a + b for a, b in zip(dl["tf"], dl["tc"])]
+    tar_v_arr = [a + b for a, b in zip(dv["tf"], dv["tc"])]
+    ok_tar, um_tar, rep_tar, rep_tarl, rep_tarv = evaluar_linea_mercado(tar_l_arr, tar_v_arr, tar_tot, 1.30)
+
     mc = simulacion_montecarlo(lam_l, lam_v, cor_tot, vol_cor, um_c)
     brecha = ifr_l - ifr_v
     ok_1x = (brecha >= 16.0) and (mp["p1x"] >= 81.0) and ("Final" not in contexto)
@@ -232,6 +254,9 @@ def analizar_cruce_general(df_l, df_v, local, visita, perf_l, perf_v, contexto="
         "rep_gl": rep_gl, "rep_gv": rep_gv, "prob_g_poisson": mp["po15"],
         "ok_g": ok_g, "escudo_10": escudo_10, "alerta_00": alerta_00,
         "um_c": um_c, "rep_c": rep_c, "rep_cl": rep_cl, "rep_cv": rep_cv, "ok_c": ok_c,
+        "ok_rem": ok_rem, "um_rem": um_rem, "rep_rem": rep_rem, "rep_reml": rep_reml, "rep_remv": rep_remv,
+        "ok_sot": ok_sot, "um_sot": um_sot, "rep_sot": rep_sot, "rep_sotl": rep_sotl, "rep_sotv": rep_sotv,
+        "ok_tar": ok_tar, "um_tar": um_tar, "rep_tar": rep_tar, "rep_tarl": rep_tarl, "rep_tarv": rep_tarv,
         "brecha_ifr": brecha, "ok_1x": ok_1x, "ok_x2": ok_x2, "ok_1x2": ok_1x or ok_x2
     }
 
@@ -296,7 +321,7 @@ def render_card(titulo, pick, pct, estado_tipo, detalle, stake="", cuota_casa=0.
     st.markdown(html_card, unsafe_allow_html=True)
 
 st.title("🐺 LEVIATAN TLP 2027")
-st.caption("root@leviatan:~# Radar 0-0 · Escudo 1.0 · Auditoria")
+st.caption("root@leviatan:~# 6 Mercados · Radar 0-0 · Auditoria")
 tab1, tab2, tab3, tab4 = st.tabs(["🔍 Buscador", "🌐 Manual", "🗂️ Base Propia", "🧪 Backtest"])
 
 with tab1:
@@ -354,30 +379,46 @@ with tab1:
         m2.metric("P(0-0) / O0.5", f"{mp['p00']:.1f}% / {mp['po05']:.0f}%", f"SOT: {res['sot_tot']:.1f}")
         m3.metric("Tarjetas", f"{res['tar_tot']:.1f}", f"ICA: {res['ica_l']:.0f}-{res['ica_v']:.0f}")
 
-        st.subheader("Seleccion de Lineas Apostadas")
+        st.subheader("Seleccion de Lineas Apostadas (6 Mercados)")
         elegidas = []
+
         if res["alerta_00"]:
-            render_card("GOLES (🚨 ALERTA RIESGO 0-0)", "NO TOCAR GOLES", mp["po15"], "NO", f"P(0-0): {mp['p00']:.1f}% · SOT: {res['sot_tot']:.1f} · Bloqueado por sequia")
+            render_card("1. GOLES (🚨 ALERTA RIESGO 0-0)", "NO TOCAR GOLES", mp["po15"], "NO", f"P(0-0): {mp['p00']:.1f}% · SOT: {res['sot_tot']:.1f} · Bloqueado por sequia")
             lbl_g, val_g = "Goles Over 1.5", False
         elif res["escudo_10"]:
-            render_card("GOLES (ESCUDO CONTRA 1-0)", "OVER 1.0 ASIATICO", mp["po05"], "WARN", f"Reembolso con 1 gol · P(1+ Gol): {mp['po05']:.0f}% · O1.5: {mp['po15']:.0f}%", "Stake 2%", cuota_g_in)
+            render_card("1. GOLES (ESCUDO CONTRA 1-0)", "OVER 1.0 ASIATICO", mp["po05"], "WARN", f"Reembolso con 1 gol · P(1+ Gol): {mp['po05']:.0f}% · O1.5: {mp['po15']:.0f}%", "Stake 2%", cuota_g_in)
             lbl_g, val_g = "Goles Over 1.0 Asiatico", True
         else:
-            render_card("GOLES TOTALES (PISO 1.5)", "OVER 1.5", min(res["rep_g"], mp["po15"]), "OK" if res["ok_g"] else "NO", f"Poisson: {mp['po15']:.0f}% · Ind: {res['rep_gl']:.0f}%/{res['rep_gv']:.0f}%", "Stake 3%", cuota_g_in)
+            render_card("1. GOLES TOTALES (PISO 1.5)", "OVER 1.5", min(res["rep_g"], mp["po15"]), "OK" if res["ok_g"] else "NO", f"Poisson: {mp['po15']:.0f}% · Ind: {res['rep_gl']:.0f}%/{res['rep_gv']:.0f}%", "Stake 3%", cuota_g_in)
             lbl_g, val_g = "Goles Over 1.5", res["ok_g"]
         if st.checkbox(f"Apostada: {lbl_g}", value=val_g, key="chk_g"):
             elegidas.append(lbl_g)
 
-        render_card("CORNERS TOTALES", f"OVER {res['um_c']}", res["rep_c"], "OK" if res["ok_c"] else "NO", f"MC: {mc['p_cor_mc']:.0f}% · Ind: {res['rep_cl']:.0f}%/{res['rep_cv']:.0f}%", "Stake 3%", cuota_c_in)
+        render_card("2. CORNERS TOTALES", f"OVER {res['um_c']}", res["rep_c"], "OK" if res["ok_c"] else "NO", f"MC: {mc['p_cor_mc']:.0f}% · Ind: {res['rep_cl']:.0f}%/{res['rep_cv']:.0f}%", "Stake 3%", cuota_c_in)
         if st.checkbox(f"Apostada: Corners Over {res['um_c']}", value=res["ok_c"], key="chk_c"):
             elegidas.append(f"Corners Over {res['um_c']}")
 
         fav_loc = res["brecha_ifr"] >= 0
         pick_1x2 = f"1X {nom_l}" if fav_loc else f"X2 {nom_v}"
         prob_1x2 = mp["p1x"] if fav_loc else mp["px2"]
-        render_card("DOBLE OPORTUNIDAD", pick_1x2, prob_1x2, "OK" if res["ok_1x2"] else "NO", f"Poisson: {prob_1x2:.0f}% · Brecha: {res['brecha_ifr']:+.0f}", "Stake 3%", cuota_1x_in)
+        render_card("3. DOBLE OPORTUNIDAD", pick_1x2, prob_1x2, "OK" if res["ok_1x2"] else "NO", f"Poisson: {prob_1x2:.0f}% · Brecha: {res['brecha_ifr']:+.0f}", "Stake 3%", cuota_1x_in)
         if st.checkbox(f"Apostada: {pick_1x2}", value=res["ok_1x2"], key="chk_1x2"):
             elegidas.append(pick_1x2)
+
+        lbl_rem = f"Remates Over {res['um_rem']}"
+        render_card("4. REMATES TOTALES", f"OVER {res['um_rem']} REMATES", res["rep_rem"], "OK" if res["ok_rem"] else "NO", f"Proy: {res['rem_tot']:.1f} · Ind: {res['rep_reml']:.0f}%/{res['rep_remv']:.0f}%", "Stake 2%")
+        if st.checkbox(f"Apostada: {lbl_rem}", value=res["ok_rem"], key="chk_rem"):
+            elegidas.append(lbl_rem)
+
+        lbl_sot = f"Tiros al Arco Over {res['um_sot']}"
+        render_card("5. TIROS AL ARCO (SOT)", f"OVER {res['um_sot']} SOT", res["rep_sot"], "OK" if res["ok_sot"] else "NO", f"Proy: {res['sot_tot']:.1f} · Ind: {res['rep_sotl']:.0f}%/{res['rep_sotv']:.0f}%", "Stake 2%")
+        if st.checkbox(f"Apostada: {lbl_sot}", value=res["ok_sot"], key="chk_sot"):
+            elegidas.append(lbl_sot)
+
+        lbl_tar = f"Tarjetas Over {res['um_tar']}"
+        render_card("6. TARJETAS AMARILLAS", f"OVER {res['um_tar']} TARJETAS", res["rep_tar"], "OK" if res["ok_tar"] else "NO", f"Proy: {res['tar_tot']:.1f} · Ind: {res['rep_tarl']:.0f}%/{res['rep_tarv']:.0f}%", "Stake 2%")
+        if st.checkbox(f"Apostada: {lbl_tar}", value=res["ok_tar"], key="chk_tar"):
+            elegidas.append(lbl_tar)
 
         extra_p = st.text_input("Otra linea manual (opcional):", "")
         if extra_p.strip():
