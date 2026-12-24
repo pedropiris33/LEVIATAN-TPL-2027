@@ -38,6 +38,13 @@ h1, h2, h3, p, label, .stMarkdown, button { font-family: 'Courier New', monospac
 .card-ev { font-size: 11px; font-weight: 700; color: #00ff41; border: 1px dashed #00ff41; padding: 3px 8px; border-radius: 4px; margin-top: 6px; display: inline-block; }
 .badge-ok { color: #00ff41; border: 1px solid #00ff41; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; }
 .badge-warn { color: #fbbf24; border: 1px solid #fbbf24; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; }
+.badge-warn { color: #fbbf24; border: 1px solid #fbbf24; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; }
+.badge-no { color: #ff2a55; border: 1px solid #ff2a55; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; }
+div[data-testid="stAlert"] { background-color: #0d1117 !important; border: 1px solid #00ff41 !important; color: #00ff41 !important; }
+div[data-testid="stAlert"] p { color: #00ff41 !important; font-weight: 700 !important; }
+button[kind="secondary"] { background-color: #0d1117 !important; border: 1px solid #00ff41 !important; color: #00ff41 !important; }
+</style>
+
 .badge-no { color: #ff2a55; border: 1px solid #ff2a55; padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 800; }
 </style>
 """, unsafe_allow_html=True)
