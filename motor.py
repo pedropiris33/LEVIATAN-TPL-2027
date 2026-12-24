@@ -114,6 +114,53 @@ def cargar_csv_historico(cod):
         except Exception: pass
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
+@st.cache_data(ttl=1800)
+def obtener_atacantes_espn(slug, equipo_nombre, xg_eq, sot_eq):
+    base_e = "https://espn.com"
+    eq_q = equipo_nombre.lower()[:5]
+    jugs = []
+    try:
+        req = urllib.request.Request(f"{base_e}{slug}/teams", headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=4) as resp: tdata = json.loads(resp.read().decode("utf-8"))
+        teams = tdata.get("sports", [{}])[0].get("leagues", [{}])[0].get("teams", [])
+        tid = None
+        for t in teams:
+            tm = t.get("team", {})
+            if eq_q in tm.get("displayName", "").lower() or eq_q in tm.get("shortDisplayName", "").lower():
+                tid = tm.get("id"); break
+        if tid:
+            req2 = urllib.request.Request(f"{base_e}{slug}/teams/{tid}/roster", headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req2, timeout=4) as resp2: rdata = json.loads(resp2.read().decode("utf-8"))
+            for ath in rdata.get("athletes", []):
+                pos = ath.get("position", {}).get("abbreviation", "")
+                if pos in ["F", "FW", "ST", "CF", "LW", "RW", "M", "AM", "CAM"]:
+                    nom = ath.get("displayName", "")
+                    num = str(ath.get("jersey", ""))
+                    st_dict = {}
+                    for cat in ath.get("statistics", {}).get("splits", {}).get("categories", []):
+                        for s in cat.get("stats", []): st_dict[s.get("name", "")] = float(s.get("value", 0))
+                    app = max(st_dict.get("appearances", 0), 1.0)
+                    sh = st_dict.get("totalShots", 0)
+                    sot = st_dict.get("shotsOnTarget", 0)
+                    gl = st_dict.get("totalGoals", 0)
+                    if sh > 0 or sot > 0 or pos in ["F", "FW", "ST", "CF"]:
+                        jugs.append({"num": num, "nom": nom, "pos": pos, "sh_p": sh / app, "sot_p": sot / app, "gl_p": gl / app, "apps": st_dict.get("appearances", 0)})
+    except Exception:
+        pass
+    jugs = sorted(jugs, key=lambda x: (x["sot_p"] * 2.0 + x["sh_p"] + x["gl_p"] * 3.0), reverse=True)[:3]
+    res_j = []
+    pesos = [0.34, 0.24, 0.18]
+    for i, j in enumerate(jugs):
+        lam_sot = j["sot_p"] if j["apps"] >= 3 and j["sot_p"] > 0 else max(0.45, sot_eq * pesos[i])
+        lam_rem = j["sh_p"] if j["apps"] >= 3 and j["sh_p"] > 0 else max(1.40, lam_sot * 2.4)
+        lam_gl = j["gl_p"] if j["apps"] >= 3 and j["gl_p"] > 0 else max(0.18, xg_eq * pesos[i])
+        p_1sot = (1.0 - math.exp(-lam_sot)) * 100.0
+        p_2sot = (1.0 - math.exp(-lam_sot) * (1.0 + lam_sot)) * 100.0
+        p_2rem = (1.0 - math.exp(-lam_rem) * (1.0 + lam_rem)) * 100.0
+        p_gol = (1.0 - math.exp(-lam_gl)) * 100.0
+        res_j.append({"num": j["num"], "nom": j["nom"], "pos": j["pos"], "p_1sot": p_1sot, "p_2sot": p_2sot, "p_2rem": p_2rem, "p_gol": p_gol})
+    return res_j
+
 def buscar_xi_arbitro_espn(cod_liga, local, visita):
     slug = ESPN_SLUGS.get(cod_liga, "eng.1")
     loc_q, vis_q = local.lower()[:5], visita.lower()[:5]
@@ -142,9 +189,9 @@ def buscar_xi_arbitro_espn(cod_liga, local, visita):
                         tits = [(str(p.get("jersey", "")), p.get("athlete", {}).get("lastName", "")) for p in ros.get("roster", []) if p.get("starter")]
                         if ros.get("homeAway") == "home": xi_l = tits[:11]
                         elif ros.get("homeAway") == "away": xi_v = tits[:11]
-                    return {"arbitro": arb, "xi_l": xi_l, "xi_v": xi_v, "fecha_partido": f_arg}
+                    return {"arbitro": arb, "xi_l": xi_l, "xi_v": xi_v, "fecha_partido": f_arg, "slug": sl}
         except Exception: pass
-    return {"arbitro": "Pendiente (1h antes)", "xi_l": [], "xi_v": [], "fecha_partido": "Prox. Fecha"}
+    return {"arbitro": "Pendiente (1h antes)", "xi_l": [], "xi_v": [], "fecha_partido": "Prox. Fecha", "slug": slug}
 
 def buscar_equipo_global(db, texto):
     q = texto.strip().lower()
