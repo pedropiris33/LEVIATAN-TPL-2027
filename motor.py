@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import math
+import io
 import datetime
 import urllib.request
 import json
@@ -70,7 +71,6 @@ def leer_csv_web(url):
         raw = resp.read()
     for enc in ["utf-8-sig", "latin1"]:
         try:
-            import io
             return pd.read_csv(io.BytesIO(raw), encoding=enc, on_bad_lines="skip")
         except Exception:
             pass
@@ -139,7 +139,7 @@ def buscar_xi_arbitro_espn(cod_liga, local, visita):
                     arb = offs[0].get("displayName", "No conf.") if offs else "No conf."
                     xi_l, xi_v = [], []
                     for ros in sdata.get("rosters", []):
-                        tits = [p.get("athlete", {}).get("lastName", "") for p in ros.get("roster", []) if p.get("starter")]
+                        tits = [(str(p.get("jersey", "")), p.get("athlete", {}).get("lastName", "")) for p in ros.get("roster", []) if p.get("starter")]
                         if ros.get("homeAway") == "home": xi_l = tits[:11]
                         elif ros.get("homeAway") == "away": xi_v = tits[:11]
                     return {"arbitro": arb, "xi_l": xi_l, "xi_v": xi_v, "fecha_partido": f_arg}
