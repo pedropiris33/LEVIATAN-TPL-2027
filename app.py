@@ -115,16 +115,9 @@ def extraer_condicion(sub, es_local_fijo):
         if "HF" in r and pd.notna(r["HF"]): ff.append(float(r["HF"] if es_local_fijo else r["AF"]))
     return {"gf": gf, "gc": gc, "rf": rf, "rc": rc, "sf": sf, "sc": sc, "cf": cf, "cc": cc, "tf": tf, "tc": tc, "ff": ff, "pts": pts}
 
-def evaluar_bidireccional(serie_l, serie_v, proy_tot, div_over, mult_under, umb_bajo, bonus=0.0, solo_over=False):
+def evaluar_over_quirurgico(serie_l, serie_v, proy_tot, div_over, bonus=0.0):
     if not serie_l or not serie_v or proy_tot <= 0:
         return "NO", "OVER 0.5", 0.5, 0.0, 0.0, 0.0
-    if (proy_tot <= umb_bajo) and not solo_over:
-        um = math.ceil(proy_tot * mult_under) - 0.5
-        rl = float(np.mean([1 if x < um else 0 for x in serie_l])) * 100.0
-        rv = float(np.mean([1 if x < um else 0 for x in serie_v])) * 100.0
-        rep = (rl + rv) / 2.0
-        st_res = "OK" if (rl >= 75.0 and rv >= 75.0 and rep >= (80.0 + bonus)) else ("WARN" if (rl >= 70.0 and rv >= 70.0 and rep >= (75.0 + bonus)) else "NO")
-        return st_res, f"UNDER {um}", um, rep, rl, rv
     um = max(0.5, math.floor(proy_tot / div_over) + 0.5)
     rl = float(np.mean([1 if x > um else 0 for x in serie_l])) * 100.0
     rv = float(np.mean([1 if x > um else 0 for x in serie_v])) * 100.0
@@ -211,24 +204,20 @@ def analizar_cruce_general(df_l, df_v, local, visita, perf_l, perf_v, contexto="
     c_l = [a + b for a, b in zip(dl["cf"], dl["cc"])]; c_v = [a + b for a, b in zip(dv["cf"], dv["cc"])]
     st_c, lbl_c, um_c, rep_c, rep_cl, rep_cv = "NO", "OVER 6.5", 6.5, 0.0, 0.0, 0.0
     if c_l and c_v:
-        if cor_tot <= 7.8:
-            um_c = math.ceil(cor_tot * 1.25) - 0.5; lbl_c = f"UNDER {um_c}"
-            rep_cl = float(np.mean([1 if x < um_c else 0 for x in c_l])) * 100.0; rep_cv = float(np.mean([1 if x < um_c else 0 for x in c_v])) * 100.0
-        else:
-            um_c = min(6.5, math.floor((cor_tot / (1.25 if vol_cor > 3.2 else 1.18)) * 2.0) / 2.0); lbl_c = f"OVER {um_c}"
-            rep_cl = float(np.mean([1 if x > um_c else 0 for x in c_l])) * 100.0; rep_cv = float(np.mean([1 if x > um_c else 0 for x in c_v])) * 100.0
+        um_c = min(6.5, math.floor((cor_tot / (1.25 if vol_cor > 3.2 else 1.18)) * 2.0) / 2.0); lbl_c = f"OVER {um_c}"
+        rep_cl = float(np.mean([1 if x > um_c else 0 for x in c_l])) * 100.0; rep_cv = float(np.mean([1 if x > um_c else 0 for x in c_v])) * 100.0
         rep_c = (rep_cl + rep_cv) / 2.0
         if (rep_cl >= 75.0) and (rep_cv >= 75.0) and (rep_c >= (80.0 + ajustes["Corners"])): st_c = "OK"
         elif (rep_cl >= 70.0) and (rep_cv >= 70.0) and (rep_c >= (75.0 + ajustes["Corners"])): st_c = "WARN"
 
-    st_rem, lbl_rem, um_rem, rep_rem, rep_reml, rep_remv = evaluar_bidireccional([a+b for a,b in zip(dl["rf"],dl["rc"])], [a+b for a,b in zip(dv["rf"],dv["rc"])], rem_tot, 1.24, 1.22, 18.5, ajustes["Remates"])
-    st_sot, lbl_sot, um_sot, rep_sot, rep_sotl, rep_sotv = evaluar_bidireccional([a+b for a,b in zip(dl["sf"],dl["sc"])], [a+b for a,b in zip(dv["sf"],dv["sc"])], sot_tot, 1.28, 1.25, 6.2, ajustes["SOT"])
-    st_tar, lbl_tar, um_tar, rep_tar, rep_tarl, rep_tarv = evaluar_bidireccional([a+b for a,b in zip(dl["tf"],dl["tc"])], [a+b for a,b in zip(dv["tf"],dv["tc"])], tar_tot, 1.30, 1.30, 0.0, ajustes["Tarjetas"], solo_over=True)
+    st_rem, lbl_rem, um_rem, rep_rem, rep_reml, rep_remv = evaluar_over_quirurgico([a+b for a,b in zip(dl["rf"],dl["rc"])], [a+b for a,b in zip(dv["rf"],dv["rc"])], rem_tot, 1.24, ajustes["Remates"])
+    st_sot, lbl_sot, um_sot, rep_sot, rep_sotl, rep_sotv = evaluar_over_quirurgico([a+b for a,b in zip(dl["sf"],dl["sc"])], [a+b for a,b in zip(dv["sf"],dv["sc"])], sot_tot, 1.28, ajustes["SOT"] + 2.5)
+    st_tar, lbl_tar, um_tar, rep_tar, rep_tarl, rep_tarv = evaluar_over_quirurgico([a+b for a,b in zip(dl["tf"],dl["tc"])], [a+b for a,b in zip(dv["tf"],dv["tc"])], tar_tot, 1.30, ajustes["Tarjetas"] + 5.0)
 
     mc = simulacion_montecarlo(lam_l, lam_v, cor_tot, vol_cor, um_c)
     ok_1x = (brecha >= (16.0 + ajustes["1X2"])) and (mp["p1x"] >= 81.0) and ("Final" not in contexto)
-    ok_x2 = (brecha <= -(25.0 + ajustes["1X2"])) and (mp["px2"] >= 83.0) and ("Final" not in contexto)
-    st_1x2 = "OK" if (ok_1x or ok_x2) else ("WARN" if ((brecha >= 11.0 and mp["p1x"] >= 76.0) or (brecha <= -18.0 and mp["px2"] >= 78.0)) and ("Final" not in contexto) else "NO")
+    ok_x2 = (brecha <= -(30.0 + ajustes["1X2"])) and (mp["px2"] >= 86.0) and ("Final" not in contexto)
+    st_1x2 = "OK" if (ok_1x or ok_x2) else ("WARN" if ((brecha >= 11.0 and mp["p1x"] >= 76.0) or (brecha <= -22.0 and mp["px2"] >= 80.0)) and ("Final" not in contexto) else "NO")
     return {
         "dl": dl, "dv": dv, "lam_l": lam_l, "lam_v": lam_v, "sot_l": sot_l, "sot_v": sot_v,
         "gk_l": gk_l, "gk_v": gk_v, "gc_l": gc_l, "gc_v": gc_v, "def_solida": def_solida, "def_rota": def_rota, "regimen": regimen,
@@ -242,6 +231,7 @@ def analizar_cruce_general(df_l, df_v, local, visita, perf_l, perf_v, contexto="
         "ok_tar": st_tar == "OK", "st_tar": st_tar, "lbl_tar": lbl_tar, "um_tar": um_tar, "rep_tar": rep_tar, "rep_tarl": rep_tarl, "rep_tarv": rep_tarv,
         "brecha_ifr": brecha, "ok_1x": ok_1x, "ok_x2": ok_x2, "ok_1x2": st_1x2 == "OK", "st_1x2": st_1x2
     }
+
 def auto_entrenar_con_liga(df_liga, perf, df_bp):
     ajustes = {"Goles": 0.0, "Corners": 0.0, "1X2": 0.0, "Remates": 0.0, "SOT": 0.0, "Tarjetas": 0.0}
     stats = {k: [] for k in ajustes}
@@ -254,17 +244,11 @@ def auto_entrenar_con_liga(df_liga, perf, df_bp):
             r = analizar_cruce_general(pas, pas, f["HomeTeam"], f["AwayTeam"], perf, perf)
             if r["ok_g"]: stats["Goles"].append((hg + ag) > 1.5)
             elif r["ok_u35"]: stats["Goles"].append((hg + ag) <= 3.5)
-            if r["ok_c"] and ("HC" in f) and pd.notna(f["HC"]):
-                ct = float(f["HC"]) + float(f["AC"])
-                stats["Corners"].append((ct < r["um_c"]) if "UNDER" in r["lbl_c"] else (ct > r["um_c"]))
+            if r["ok_c"] and ("HC" in f) and pd.notna(f["HC"]): stats["Corners"].append((float(f["HC"]) + float(f["AC"])) > r["um_c"])
             if r["ok_1x"]: stats["1X2"].append(r12 in ["1", "X"])
             elif r["ok_x2"]: stats["1X2"].append(r12 in ["2", "X"])
-            if r["ok_rem"] and ("HS" in f) and pd.notna(f["HS"]):
-                rt = float(f["HS"]) + float(f["AS"])
-                stats["Remates"].append((rt < r["um_rem"]) if "UNDER" in r["lbl_rem"] else (rt > r["um_rem"]))
-            if r["ok_sot"] and ("HST" in f) and pd.notna(f["HST"]):
-                st_v = float(f["HST"]) + float(f["AST"])
-                stats["SOT"].append((st_v < r["um_sot"]) if "UNDER" in r["lbl_sot"] else (st_v > r["um_sot"]))
+            if r["ok_rem"] and ("HS" in f) and pd.notna(f["HS"]): stats["Remates"].append((float(f["HS"]) + float(f["AS"])) > r["um_rem"])
+            if r["ok_sot"] and ("HST" in f) and pd.notna(f["HST"]): stats["SOT"].append((float(f["HST"]) + float(f["AST"])) > r["um_sot"])
             if r["ok_tar"] and ("HY" in f) and pd.notna(f["HY"]): stats["Tarjetas"].append((float(f["HY"]) + float(f["AY"])) > r["um_tar"])
 
     cerr = df_bp[df_bp["Estado"].isin(["VERDE", "ROJO"])]
@@ -332,8 +316,9 @@ def render_card(titulo, pick, pct, estado_tipo, detalle, stake="", cuota_casa=0.
             ev_html = f'<div class="card-ev">VALOR +EV: +{edge:.1f}% (Justa: {c_justa:.2f})</div>' if edge > 0 else f'<div class="card-ev">CUOTA RECORTADA (Justa: {c_justa:.2f})</div>'
         else: ev_html = f'<div class="card-ev">Justa: {c_justa:.2f} | Valor: >= {c_justa*1.04:.2f}</div>'
     st.markdown(f'<div class="{c_cls}"><div class="card-row"><span class="card-title">{titulo}</span>{badge}</div><div class="card-row"><span class="{p_cls}">{pick}</span><span class="{pct_cls}">{pct:.0f}%</span></div><div class="card-sub">{detalle}</div>{ev_html}</div>', unsafe_allow_html=True)
+
 st.title("🐺 LEVIATAN TLP 2027")
-st.caption("root@leviatan:~# Autopsia Defensa/GK · Bidireccional")
+st.caption("root@leviatan:~# Autopsia Defensa/GK · Quirurgico")
 tab1, tab2, tab3, tab4 = st.tabs(["🔍 Buscador IA", "🌐 Manual", "🗂️ Base & IA", "🧪 Backtest 45K"])
 
 with tab1:
@@ -381,7 +366,7 @@ with tab1:
         m2.metric("P(0-0) / O0.5", f"{mp['p00']:.1f}% / {mp['po05']:.0f}%", f"SOT: {res['sot_tot']:.1f}")
         m3.metric("Tarjetas", f"{res['tar_tot']:.1f}", f"GC: {res['gc_l']:.1f}-{res['gc_v']:.1f}")
 
-        st.subheader("Seleccion de Lineas (Bidireccional)")
+        st.subheader("Seleccion de Lineas (Quirurgico)")
         elegidas = []
         if res.get("ok_u35"):
             render_card("1. GOLES (REGIMEN CERRADO + DEF FIRMES)", "UNDER 3.5 GOLES", res["rep_u35"], "WARN", f"Aguanta hasta 3 goles · U3.5 hist: {res['rep_u35']:.0f}%", "Stake 1.5%", cuota_g_in)
@@ -489,17 +474,11 @@ with tab4:
                     r = analizar_cruce_general(df_pas, df_pas, loc, vis, perf_bt, perf_bt)
                     if r["ok_g"]: regs.append({"Categoria": "1. Goles Over 1.5", "Acierto": (hg + ag) > 1.5})
                     elif r["ok_u35"]: regs.append({"Categoria": "1b. Goles Under 3.5", "Acierto": (hg + ag) <= 3.5})
-                    if r["ok_c"] and ("HC" in f) and pd.notna(f["HC"]):
-                        ct = float(f["HC"]) + float(f["AC"])
-                        regs.append({"Categoria": f"2. Corners ({r['lbl_c'].split()[0]})", "Acierto": (ct < r["um_c"]) if "UNDER" in r["lbl_c"] else (ct > r["um_c"])})
+                    if r["ok_c"] and ("HC" in f) and pd.notna(f["HC"]): regs.append({"Categoria": "2. Corners Over", "Acierto": (float(f["HC"]) + float(f["AC"])) > r["um_c"]})
                     if r["ok_1x"]: regs.append({"Categoria": "3. Doble Op. 1X", "Acierto": r12 in ["1", "X"]})
                     elif r["ok_x2"]: regs.append({"Categoria": "3. Doble Op. X2", "Acierto": r12 in ["2", "X"]})
-                    if r["ok_rem"] and ("HS" in f) and pd.notna(f["HS"]):
-                        rt = float(f["HS"]) + float(f["AS"])
-                        regs.append({"Categoria": f"4. Remates ({r['lbl_rem'].split()[0]})", "Acierto": (rt < r["um_rem"]) if "UNDER" in r["lbl_rem"] else (rt > r["um_rem"])})
-                    if r["ok_sot"] and ("HST" in f) and pd.notna(f["HST"]):
-                        st_v = float(f["HST"]) + float(f["AST"])
-                        regs.append({"Categoria": f"5. Tiros Arco ({r['lbl_sot'].split()[0]})", "Acierto": (st_v < r["um_sot"]) if "UNDER" in r["lbl_sot"] else (st_v > r["um_sot"])})
+                    if r["ok_rem"] and ("HS" in f) and pd.notna(f["HS"]): regs.append({"Categoria": "4. Remates Over", "Acierto": (float(f["HS"]) + float(f["AS"])) > r["um_rem"]})
+                    if r["ok_sot"] and ("HST" in f) and pd.notna(f["HST"]): regs.append({"Categoria": "5. Tiros Arco Over", "Acierto": (float(f["HST"]) + float(f["AST"])) > r["um_sot"]})
                     if r["ok_tar"] and ("HY" in f) and pd.notna(f["HY"]): regs.append({"Categoria": "6. Tarjetas Over", "Acierto": (float(f["HY"]) + float(f["AY"])) > r["um_tar"]})
                 tot_eval += ev_l
         if not regs: st.info("Sin aprobadas.")
