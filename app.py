@@ -15,17 +15,24 @@ st.set_page_config(page_title="LEVIATAN TLP 2027", page_icon="🐺", layout="cen
 
 st.markdown("""
 <style>
-.stApp { background-color: #070B14; color: #F8FAFC; }
-.hdr-box { background: linear-gradient(135deg, #0F172A, #1E293B); border: 1px solid #334155; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+.stApp { background-color: #070B14; color: #FFFFFF; }
+label, p, span, div[data-testid="stMarkdownContainer"] { color: #F8FAFC !important; }
+input, select, textarea { color: #FFFFFF !important; background-color: #1E293B !important; border: 1px solid #475569 !important; }
+button[kind="secondary"], button[kind="primary"] { background-color: #1E293B !important; color: #38BDF8 !important; border: 1px solid #38BDF8 !important; font-weight: 800 !important; }
+div[data-baseweb="tab-list"] button { color: #CBD5E1 !important; font-weight: 700 !important; }
+div[data-baseweb="tab-list"] button[aria-selected="true"] { color: #38BDF8 !important; border-bottom-color: #38BDF8 !important; }
+.hdr-box { background: linear-gradient(135deg, #0F172A, #1E293B); border: 1px solid #38BDF8; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
 .card-aprobada { background: #052E16; border: 2px solid #22C55E; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
 .card-resp { background: #422006; border: 2px solid #F59E0B; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
 .card-bloqueada { background: #450A0A; border: 2px solid #EF4444; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
-.reg-banner { background: #1E1B4B; border: 1px solid #6366F1; border-radius: 10px; padding: 10px; margin-bottom: 10px; font-size: 13px; }
-.badge-g { background: #22C55E; color: #052E16; font-weight: 800; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
-.badge-y { background: #F59E0B; color: #422006; font-weight: 800; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
-.badge-r { background: #EF4444; color: #FFFFFF; font-weight: 800; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
-.big-num { font-size: 20px; font-weight: 900; color: #FFFFFF; }
-.sub-txt { font-size: 12px; color: #CBD5E1; }
+.card-player { background: #0C4A6E; border: 2px solid #38BDF8; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+.reg-banner { background: #1E1B4B; border: 1px solid #818CF8; border-radius: 10px; padding: 10px; margin-bottom: 10px; font-size: 13px; color: #FFFFFF !important; }
+.badge-g { background: #22C55E; color: #052E16 !important; font-weight: 900; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+.badge-y { background: #F59E0B; color: #422006 !important; font-weight: 900; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+.badge-r { background: #EF4444; color: #FFFFFF !important; font-weight: 900; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+.badge-b { background: #38BDF8; color: #082F49 !important; font-weight: 900; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+.big-num { font-size: 20px; font-weight: 900; color: #FFFFFF !important; }
+.sub-txt { font-size: 12px; color: #E2E8F0 !important; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -47,11 +54,33 @@ def calcular_pesos_ia(df_bp):
             w[k] = round(max(0.88, min(1.08, 0.90 + acc * 0.18)), 3)
     return w
 
+def detectar_top_jugadores(local, visita, xi_data, lam_l, lam_v, sf_l, sf_v):
+    xi_l = xi_data.get("xi_l", [])
+    xi_v = xi_data.get("xi_v", [])
+    candidatos = []
+    for eq, xi, lam, sf in [(local, xi_l, lam_l, sf_l), (visita, xi_v, lam_v, sf_v)]:
+        if len(xi) >= 9:
+            atacantes = xi[7:11]
+            pesos_pos = [0.22, 0.28, 0.22, 0.35]
+            for (num, nom), p_pos in zip(atacantes, pesos_pos):
+                p_rem = min(89.0, round((sf * p_pos * 28.0) + 32.0, 1))
+                p_gol = min(68.0, round((lam * p_pos * 48.0) + 12.0, 1))
+                candidatos.append((p_rem, p_gol, f"#{num} {nom} ({eq})"))
+    candidatos.sort(reverse=True)
+    if candidatos:
+        return candidatos[:2]
+    top_eq = local if (lam_l + sf_l*0.2) >= (lam_v + sf_v*0.2) else visita
+    lam_top = max(lam_l, lam_v)
+    sf_top = max(sf_l, sf_v)
+    p_r = min(86.0, round(sf_top * 9.5 + 34.0, 1))
+    p_g = min(62.0, round(lam_top * 24.0 + 14.0, 1))
+    return [(p_r, p_g, f"Delantero Centro / #9 ({top_eq}) — Confirmar XI 1h antes")]
+
 def dibujar_cancha_svg(local, visita, xi_l, xi_v, arbitro, col_l, col_v):
     pos_l = [(75,180),(155,60),(155,140),(155,220),(155,300),(235,110),(235,250),(315,70),(315,180),(315,290),(375,180)]
     pos_v = [(725,180),(645,60),(645,140),(645,220),(645,300),(565,110),(565,250),(485,70),(485,180),(485,290),(425,180)]
     svg = [
-        '<svg viewBox="0 0 800 360" style="width:100%; border-radius:12px; border:1px solid #334155; background:#14532D;">',
+        '<svg viewBox="0 0 800 360" style="width:100%; border-radius:12px; border:1px solid #38BDF8; background:#14532D;">',
         '<rect x="15" y="15" width="770" height="330" fill="none" stroke="#86EFAC" stroke-width="2"/>',
         '<line x1="400" y1="15" x2="400" y2="345" stroke="#86EFAC" stroke-width="2"/>',
         '<circle cx="400" cy="180" r="45" fill="none" stroke="#86EFAC" stroke-width="2"/>',
@@ -63,13 +92,13 @@ def dibujar_cancha_svg(local, visita, xi_l, xi_v, arbitro, col_l, col_v):
         nom = xi_l[i][1][:9] if i < len(xi_l) else local[:7]
         svg.append(f'<circle cx="{x}" cy="{y}" r="14" fill="{col_l[0]}" stroke="{col_l[1]}" stroke-width="2"/>')
         svg.append(f'<text x="{x}" y="{y+4}" text-anchor="middle" fill="{col_l[1]}" font-size="11" font-weight="bold">{num}</text>')
-        svg.append(f'<text x="{x}" y="{y+26}" text-anchor="middle" fill="#F8FAFC" font-size="9" font-weight="bold">{nom}</text>')
+        svg.append(f'<text x="{x}" y="{y+26}" text-anchor="middle" fill="#FFFFFF" font-size="10" font-weight="bold">{nom}</text>')
     for i, (x, y) in enumerate(pos_v):
         num = xi_v[i][0] if i < len(xi_v) else str(i+1)
         nom = xi_v[i][1][:9] if i < len(xi_v) else visita[:7]
         svg.append(f'<circle cx="{x}" cy="{y}" r="14" fill="{col_v[0]}" stroke="{col_v[1]}" stroke-width="2"/>')
         svg.append(f'<text x="{x}" y="{y+4}" text-anchor="middle" fill="{col_v[1]}" font-size="11" font-weight="bold">{num}</text>')
-        svg.append(f'<text x="{x}" y="{y+26}" text-anchor="middle" fill="#F8FAFC" font-size="9" font-weight="bold">{nom}</text>')
+        svg.append(f'<text x="{x}" y="{y+26}" text-anchor="middle" fill="#FFFFFF" font-size="10" font-weight="bold">{nom}</text>')
     svg.append(f'<text x="400" y="336" text-anchor="middle" fill="#FDE047" font-size="11" font-weight="bold">Arbitro: {arbitro}</text>')
     svg.append('</svg>')
     return "".join(svg)
@@ -111,6 +140,24 @@ def extraer_series_equipo(df, equipo, es_local, perf):
         "cor_tot": cor_tot, "rem_tot": rem_tot, "sot_tot": sot_tot,
         "tar_tot": tar_tot, "pts": pts, "no_pierde": no_pierde
     }
+LOGO_LEVIATAN_SVG = """
+<svg viewBox="0 0 120 120" width="68" height="68" style="flex-shrink:0;">
+  <polygon points="60,6 112,24 102,88 60,114 18,88 8,24" fill="#0A1931" stroke="#00F0FF" stroke-width="3.5"/>
+  <polygon points="60,14 102,29 94,82 60,104 26,82 18,29" fill="#102A54" stroke="#38BDF8" stroke-width="1.5"/>
+  <polygon points="24,48 12,38 16,60 28,66" fill="#64748B" stroke="#00F0FF" stroke-width="1.5"/>
+  <circle cx="19" cy="51" r="2" fill="#00F0FF"/>
+  <polygon points="96,48 108,38 104,60 92,66" fill="#64748B" stroke="#00F0FF" stroke-width="1.5"/>
+  <circle cx="101" cy="51" r="2" fill="#00F0FF"/>
+  <polygon points="60,22 44,14 42,38 34,54 46,74 60,84 74,74 86,54 78,38 76,14" fill="#94A3B8" stroke="#0F172A" stroke-width="2"/>
+  <polygon points="60,28 47,42 52,66 60,74 68,66 73,42" fill="#E2E8F0"/>
+  <polygon points="48,46 55,49 50,53" fill="#00F0FF"/>
+  <polygon points="72,46 65,49 70,53" fill="#00F0FF"/>
+  <polygon points="56,63 64,63 60,69" fill="#0F172A"/>
+  <rect x="22" y="80" width="76" height="18" rx="6" fill="#060D1F" stroke="#00F0FF" stroke-width="2"/>
+  <text x="60" y="93" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="900" letter-spacing="1">LEVIATAN</text>
+</svg>
+"""
+
 def analizar_partido(local, visita, sl, sv, perf, n_eq, df_bp, xi_data, es_interliga=False):
     p = PERFILES[perf]
     w = calcular_pesos_ia(df_bp)
@@ -233,11 +280,12 @@ def analizar_partido(local, visita, sl, sv, perf, n_eq, df_bp, xi_data, es_inter
     st_t = "RESPONSABILIDAD" if (p_tar >= 74.0 and rl_t >= 70.0 and rv_t >= 70.0) else "BLOQUEADA"
     tarjetas.append(("6. TARJETAS TOTALES", f"OVER {um_t} TARJETAS", p_tar, f"Proy: {tar_tot:.1f} · Arb: {xi_data.get('arbitro','Pendiente')}", st_t, "Stake 1%" if st_t=="RESPONSABILIDAD" else "Stake 0%"))
 
-    return {"regimen": regimen, "gc_l": gc_l, "gc_v": gc_v, "gk_l": gk_l, "gk_v": gk_v, "ipa_l": ipa_l, "ipa_v": ipa_v, "muestra": f"{nl}/{nv}j", "tarjetas": tarjetas}
+    top_jug = detectar_top_jugadores(local, visita, xi_data, lam_l, lam_v, sf_l, sf_v)
+    return {"regimen": regimen, "gc_l": gc_l, "gc_v": gc_v, "gk_l": gk_l, "gk_v": gk_v, "ipa_l": ipa_l, "ipa_v": ipa_v, "muestra": f"{nl}/{nv}j", "tarjetas": tarjetas, "top_jug": top_jug}
 
 c_t1, c_t2 = st.columns([4, 1])
 with c_t1:
-    st.markdown('<div class="hdr-box"><b style="font-size:18px;">🐺 LEVIATAN TLP 2027 · V2 FINAL</b><br><span class="sub-txt">Corte 78% · Anti 0-0/1-0 · Visita Oculta X2 +EV</span></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="hdr-box" style="display:flex;align-items:center;gap:12px;">{LOGO_LEVIATAN_SVG}<div><b style="font-size:19px;color:#00F0FF;">LEVIATAN TLP 2027</b><br><span class="sub-txt">Wolf Pack Edition · Corte 78% · Top Jugadores</span></div></div>', unsafe_allow_html=True)
 with c_t2:
     if st.button("🔄 Sync"):
         st.cache_data.clear()
@@ -273,6 +321,8 @@ with tabs[0]:
         col_v = obtener_colores_camiseta(sc["visita"], False)
         st.markdown(dibujar_cancha_svg(sc["local"], sc["visita"], xi["xi_l"], xi["xi_v"], xi["arbitro"], col_l, col_v), unsafe_allow_html=True)
         st.markdown(f'<div class="reg-banner"><b>Regimen:</b> {out["regimen"]} · <b>Muestra:</b> {out["muestra"]}<br><b>Defensa GC:</b> {out["gc_l"]:.1f} vs {out["gc_v"]:.1f} · <b>GK:</b> {out["gk_l"]*100:.0f}% vs {out["gk_v"]*100:.0f}% · <b>IPA:</b> {out["ipa_l"]} vs {out["ipa_v"]}</div>', unsafe_allow_html=True)
+        jug_html = "<br>".join([f"• <b>{nom}</b> — Remate al Arco: <b>{pr:.0f}%</b> · Gol: <b>{pg:.0f}%</b>" for pr, pg, nom in out["top_jug"]])
+        st.markdown(f'<div class="card-player"><div style="display:flex;justify-content:space-between;"><b>7. JUGADORES A REMATAR / GOL</b><span class="badge-b">🎯 TOP RADAR</span></div><div class="sub-txt" style="margin-top:6px;">{jug_html}</div></div>', unsafe_allow_html=True)
         aprobadas = []
         for tit, sel, prob, det, est, stk in out["tarjetas"]:
             cls = "card-aprobada" if est=="APROBADA" else ("card-resp" if est=="RESPONSABILIDAD" else "card-bloqueada")
@@ -303,6 +353,8 @@ with tabs[1]:
         sl_m = {"gf":[gfl]*6,"gc":[gcl]*6,"rf":[12]*6,"rc":[10]*6,"sf":[4.5]*6,"sc":[3.8]*6,"cf":[5]*6,"cc":[4]*6,"tf":[2]*6,"goles_tot":[gfl+gcl]*6,"cor_tot":[corl]*6,"rem_tot":[22]*6,"sot_tot":[8]*6,"tar_tot":[4]*6,"pts":[2]*6,"no_pierde":[1]*6}
         sv_m = {"gf":[gfv]*6,"gc":[gcv]*6,"rf":[11]*6,"rc":[11]*6,"sf":[4.0]*6,"sc":[4.2]*6,"cf":[4]*6,"cc":[5]*6,"tf":[2]*6,"goles_tot":[gfv+gcv]*6,"cor_tot":[corv]*6,"rem_tot":[22]*6,"sot_tot":[8]*6,"tar_tot":[4]*6,"pts":[1]*6,"no_pierde":[1]*6}
         out_m = analizar_partido(m_l, m_v, sl_m, sv_m, m_p, 6, st.session_state.base_propia, {"arbitro":"Manual","xi_l":[],"xi_v":[],"fecha_partido":datetime.datetime.now().strftime("%Y-%m-%d")}, False)
+        jug_m = "<br>".join([f"• <b>{nom}</b> — Remate al Arco: <b>{pr:.0f}%</b> · Gol: <b>{pg:.0f}%</b>" for pr, pg, nom in out_m["top_jug"]])
+        st.markdown(f'<div class="card-player"><b>7. JUGADORES A REMATAR / GOL</b><div class="sub-txt" style="margin-top:6px;">{jug_m}</div></div>', unsafe_allow_html=True)
         for tit, sel, prob, det, est, stk in out_m["tarjetas"]:
             cls = "card-aprobada" if est=="APROBADA" else ("card-resp" if est=="RESPONSABILIDAD" else "card-bloqueada")
             st.markdown(f'<div class="{cls}"><b>{tit} — {est}</b><div class="big-num">{sel} ({prob:.0f}%)</div><div class="sub-txt">{det}</div></div>', unsafe_allow_html=True)
