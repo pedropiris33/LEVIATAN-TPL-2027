@@ -225,3 +225,115 @@ def simulacion_montecarlo(lam_l, lam_v, cor_tot, vol_cor, um_c, n_sims=10000):
         "mc_x2": float(np.mean(gv >= gl)) * 100.0,
         "mc_cor": float(np.mean(ct > um_c)) * 100.0
     }
+SLUGS_ESPN = {
+    "E0": "eng.1", "E1": "eng.2", "E2": "eng.3", "E3": "eng.4",
+    "SC0": "sco.1", "SC1": "sco.2",
+    "I1": "ita.1", "I2": "ita.2",
+    "SP1": "esp.1", "D1": "ger.1", "F1": "fra.1", "B1": "bel.1"
+}
+
+@st.cache_data(ttl=600)
+def buscar_xi_arbitro_espn(cod_liga, local, visita):
+    slug = SLUGS_ESPN.get(cod_liga, "eng.1")
+    base_api = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug])
+    url_sb = "/".join([base_api, "scoreboard"])
+    res = {"arbitro": "Pendiente", "xi_l": [], "xi_v": [], "fecha_partido": datetime.datetime.now().strftime("%Y-%m-%d")}
+    ql, qv = local.lower()[:4], visita.lower()[:4]
+    try:
+        req = urllib.request.Request(url_sb, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        ev_id = None
+        for ev in data.get("events", []):
+            nom = ev.get("name", "").lower()
+            if ql in nom or qv in nom:
+                ev_id = ev.get("id")
+                res["fecha_partido"] = ev.get("date", "")[:10]
+                break
+        if ev_id:
+            url_sum = "/".join([base_api, f"summary?event={ev_id}"])
+            req2 = urllib.request.Request(url_sum, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req2, timeout=5) as resp2:
+                sdata = json.loads(resp2.read().decode("utf-8"))
+            offs = sdata.get("gameInfo", {}).get("officials", [])
+            if offs:
+                res["arbitro"] = offs[0].get("displayName", "Pendiente")
+            rosters = sdata.get("rosters", [])
+            for idx_r, r in enumerate(rosters[:2]):
+                tm_nom = r.get("team", {}).get("displayName", "").lower()
+                es_loc = (ql in tm_nom) or (idx_r == 0 and qv not in tm_nom)
+                lista = []
+                for ath in r.get("roster", []):
+                    if ath.get("starter", False):
+                        a_info = ath.get("athlete", {})
+                        num = str(a_info.get("jersey", ath.get("jersey", "")))
+                        ape = a_info.get("shortName", a_info.get("displayName", "")).split()[-1]
+                        lista.append((num, ape))
+                if es_loc:
+                    res["xi_l"] = lista[:11]
+                else:
+                    res["xi_v"] = lista[:11]
+    except Exception:
+        pass
+    return res
+def time_decay_anti_inflacion(serie, media_liga, min_muestra=4):
+    if not serie:
+        return media_liga, 1.0, 0
+    arr = np.array(serie, dtype=float)
+    n = len(arr)
+    pesos = np.array([0.88 ** (n - 1 - i) for i in range(n)])
+    pesos /= pesos.sum()
+    media_pond = float(np.sum(arr * pesos))
+    std_val = float(np.std(arr)) if n > 1 else 1.0
+    if n < min_muestra:
+        peso_real = n / float(min_muestra)
+        media_pond = media_pond * peso_real + media_liga * (1.0 - peso_real)
+    return media_pond, std_val, n
+
+def calibrar(valor, media_liga, peso_regresion=0.18):
+    return valor * (1.0 - peso_regresion) + media_liga * peso_regresion
+
+def matriz_poisson_dc(lam_l, lam_v, rho=-0.10):
+    max_g = 9
+    mat = np.zeros((max_g, max_g))
+    for i in range(max_g):
+        p_i = (math.exp(-lam_l) * (lam_l ** i)) / math.factorial(i)
+        for j in range(max_g):
+            p_j = (math.exp(-lam_v) * (lam_v ** j)) / math.factorial(j)
+            tau = 1.0
+            if i == 0 and j == 0:
+                tau = max(0.1, 1.0 - lam_l * lam_v * rho)
+            elif i == 0 and j == 1:
+                tau = 1.0 + lam_l * rho
+            elif i == 1 and j == 0:
+                tau = 1.0 + lam_v * rho
+            elif i == 1 and j == 1:
+                tau = max(0.1, 1.0 - rho)
+            mat[i, j] = p_i * p_j * tau
+    mat /= mat.sum()
+    p1 = float(np.tril(mat, -1).sum()) * 100.0
+    px = float(np.trace(mat)) * 100.0
+    p2 = float(np.triu(mat, 1).sum()) * 100.0
+    p00 = float(mat[0, 0]) * 100.0
+    p10 = float(mat[1, 0] + mat[0, 1]) * 100.0
+    po05 = 100.0 - p00
+    po15 = 100.0 - p00 - p10
+    return {
+        "p1": p1, "px": px, "p2": p2,
+        "p1x": p1 + px, "px2": px + p2,
+        "p00": p00, "po05": po05, "po15": po15
+    }
+
+def simulacion_montecarlo(lam_l, lam_v, cor_tot, vol_cor, um_c, n_sims=10000):
+    rng = np.random.default_rng(123)
+    gl = rng.poisson(max(0.05, lam_l), n_sims)
+    gv = rng.poisson(max(0.05, lam_v), n_sims)
+    gt = gl + gv
+    sigma_c = max(1.8, vol_cor)
+    ct = rng.normal(cor_tot, sigma_c, n_sims)
+    return {
+        "mc_o15": float(np.mean(gt > 1.5)) * 100.0,
+        "mc_1x": float(np.mean(gl >= gv)) * 100.0,
+        "mc_x2": float(np.mean(gv >= gl)) * 100.0,
+        "mc_cor": float(np.mean(ct > um_c)) * 100.0
+    }
