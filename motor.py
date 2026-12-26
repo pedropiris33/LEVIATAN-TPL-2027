@@ -6,23 +6,35 @@ import datetime
 import urllib.request
 import json
 import io
+import difflib
 
 LIGAS_COD = {
     "Inglaterra - Premier League": ("E0", "A"),
     "Inglaterra - Championship": ("E1", "B"),
     "Inglaterra - League One": ("E2", "B"),
     "Inglaterra - League Two": ("E3", "B"),
+    "Inglaterra - National League": ("EC", "B"),
     "Escocia - Premiership": ("SC0", "A"),
     "Escocia - Championship": ("SC1", "B"),
+    "Escocia - League One": ("SC2", "B"),
+    "Escocia - League Two": ("SC3", "B"),
     "Italia - Serie A": ("I1", "B"),
     "Italia - Serie B": ("I2", "C"),
     "Espana - LaLiga": ("SP1", "B"),
+    "Espana - Segunda Division": ("SP2", "C"),
     "Alemania - Bundesliga": ("D1", "A"),
+    "Alemania - 2. Bundesliga": ("D2", "A"),
     "Francia - Ligue 1": ("F1", "B"),
+    "Francia - Ligue 2": ("F2", "C"),
     "Belgica - Pro League": ("B1", "A"),
     "Portugal - Primeira Liga": ("P1", "B"),
     "Paises Bajos - Eredivisie": ("N1", "A"),
-    "Turquia - Super Lig": ("T1", "B")
+    "Grecia - Super League": ("G1", "C"),
+    "Turquia - Super Lig": ("T1", "B"),
+    "Argentina - Liga Profesional": ("ARG", "C"),
+    "Brasil - Serie A": ("BRA", "B"),
+    "EE.UU. - MLS": ("USA", "A"),
+    "Mexico - Liga MX": ("MEX", "B")
 }
 
 PERFILES = {
@@ -46,15 +58,20 @@ ALIAS_EQUIPOS = {
     "hull city": "hull", "swansea city": "swansea", "cardiff city": "cardiff",
     "bristol city": "bristol city", "birmingham city": "birmingham",
     "oud-heverlee": "oud-heverlee leuven", "oh leuven": "oud-heverlee leuven",
+    "union saint-gilloise": "union sg", "union sg": "union sg", "gilloise": "st. gilloise",
+    "waasland-beveren": "waasland-beveren", "beveren": "waasland-beveren",
+    "la louviere": "raal la louviere", "louviere": "raal la louviere",
+    "standard liege": "standard", "standar": "standard",
     "inter milan": "inter", "ac milan": "milan", "hellas verona": "verona",
-    "fenerbahce": "fenerbahce", "galatasaray": "galatasaray", "besiktas": "besiktas",
-    "trabzonspor": "trabzonspor", "basaksehir": "buyuksehyr", "sporting lisboa": "sp lisbon",
-    "sporting cp": "sp lisbon", "benfica": "benfica", "porto": "porto", "braga": "sp braga"
+    "atletico madrid": "ath madrid", "athletic bilbao": "ath bilbao",
+    "real betis": "betis", "real sociedad": "sociedad", "celta vigo": "celta",
+    "sporting lisboa": "sp lisbon", "sporting cp": "sp lisbon", "braga": "sp braga",
+    "basaksehir": "buyuksehyr"
 }
 
 def obtener_colores_camiseta(equipo, es_local=True):
     e = equipo.lower()
-    if any(k in e for k in ["arsenal", "liverpool", "man united", "bayern", "benfica", "nottingham", "charlton", "barnsley", "aberdeen", "galatasaray", "braga", "ajax"]):
+    if any(k in e for k in ["arsenal", "liverpool", "man united", "bayern", "benfica", "nottingham", "charlton", "barnsley", "aberdeen", "galatasaray", "braga", "ajax", "standard"]):
         return ("#DA291C", "#FFFFFF")
     if any(k in e for k in ["chelsea", "everton", "leicester", "rangers", "napoli", "inter", "cardiff", "huddersfield", "millwall", "portsmouth", "porto"]):
         return ("#034694", "#FFFFFF")
@@ -62,9 +79,9 @@ def obtener_colores_camiseta(equipo, es_local=True):
         return ("#6CABDD", "#FFFFFF")
     if any(k in e for k in ["real madrid", "tottenham", "sevilla", "swansea", "preston", "derby", "leeds", "fulham", "feyenoord"]):
         return ("#FFFFFF", "#111827")
-    if any(k in e for k in ["dortmund", "villarreal", "watford", "oxford", "norwich", "hull", "wolverhampton", "wolves", "fenerbahce"]):
+    if any(k in e for k in ["dortmund", "villarreal", "watford", "oxford", "norwich", "hull", "wolverhampton", "wolves", "fenerbahce", "union sg", "beveren"]):
         return ("#FDE100", "#111827")
-    if any(k in e for k in ["celtic", "betis", "sporting", "sp lisbon", "plymouth", "hibernian"]):
+    if any(k in e for k in ["celtic", "betis", "sporting", "sp lisbon", "plymouth", "hibernian", "louviere"]):
         return ("#00954C", "#FFFFFF")
     if any(k in e for k in ["juventus", "newcastle", "notts", "st mirren", "besiktas"]):
         return ("#111827", "#FFFFFF")
@@ -74,7 +91,20 @@ def obtener_colores_camiseta(equipo, es_local=True):
 def cargar_csv_historico(cod):
     dfs = []
     dom = "https://football-data.co.uk"
-    for temp in ["2627", "2526"]:
+    if cod in ["ARG", "BRA", "USA", "MEX"]:
+        url = "/".join([dom, "new", f"{cod}.csv"])
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                txt = resp.read().decode("latin-1", errors="ignore")
+            df_t = pd.read_csv(io.StringIO(txt), on_bad_lines="skip")
+            ren = {"Home": "HomeTeam", "Away": "AwayTeam", "HG": "FTHG", "AG": "FTAG"}
+            df_t = df_t.rename(columns=ren)
+            if not df_t.empty and "HomeTeam" in df_t.columns:
+                return df_t.tail(450)
+        except Exception:
+            return pd.DataFrame()
+    for temp in ["2627", "2526", "2425"]:
         url = "/".join([dom, "mmz4281", temp, f"{cod}.csv"])
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -110,26 +140,34 @@ def buscar_equipo_global(db, consulta):
     if not q_raw:
         return None
     q_alias = _normalizar_busqueda(q_raw)
-    for q in ([q_alias, q_raw] if q_alias != q_raw else [q_raw]):
-        for cod, info in db.items():
-            df = info["df"]
-            eqs = pd.concat([df["HomeTeam"], df["AwayTeam"]]).dropna().unique()
-            for eq in eqs:
-                if str(eq).lower() == q:
-                    return (str(eq), cod, info["nombre"], info["perf"], df)
-        for cod, info in db.items():
-            df = info["df"]
-            eqs = pd.concat([df["HomeTeam"], df["AwayTeam"]]).dropna().unique()
-            for eq in eqs:
-                if q in str(eq).lower():
-                    return (str(eq), cod, info["nombre"], info["perf"], df)
+    candidatos_q = [q_alias, q_raw] if q_alias != q_raw else [q_raw]
+    todos_eq = {}
+    for cod, info in db.items():
+        df = info["df"]
+        eqs = pd.concat([df["HomeTeam"], df["AwayTeam"]]).dropna().unique()
+        for eq in eqs:
+            s_eq = str(eq)
+            todos_eq[s_eq.lower()] = (s_eq, cod, info["nombre"], info["perf"], df)
+    for q in candidatos_q:
+        if q in todos_eq:
+            return todos_eq[q]
+    for q in candidatos_q:
+        for k, val in todos_eq.items():
+            if q in k:
+                return val
+    cercanos = difflib.get_close_matches(q_alias, list(todos_eq.keys()), n=1, cutoff=0.68)
+    if cercanos:
+        return todos_eq[cercanos[0]]
     return None
 SLUGS_ESPN = {
-    "E0": "eng.1", "E1": "eng.2", "E2": "eng.3", "E3": "eng.4",
-    "SC0": "sco.1", "SC1": "sco.2",
+    "E0": "eng.1", "E1": "eng.2", "E2": "eng.3", "E3": "eng.4", "EC": "eng.5",
+    "SC0": "sco.1", "SC1": "sco.2", "SC2": "sco.3", "SC3": "sco.4",
     "I1": "ita.1", "I2": "ita.2",
-    "SP1": "esp.1", "D1": "ger.1", "F1": "fra.1", "B1": "bel.1",
-    "P1": "por.1", "N1": "ned.1", "T1": "tur.1"
+    "SP1": "esp.1", "SP2": "esp.2",
+    "D1": "ger.1", "D2": "ger.2",
+    "F1": "fra.1", "F2": "fra.2",
+    "B1": "bel.1", "P1": "por.1", "N1": "ned.1", "G1": "gre.1", "T1": "tur.1",
+    "ARG": "arg.1", "BRA": "bra.1", "USA": "usa.1", "MEX": "mex.1"
 }
 
 @st.cache_data(ttl=600)
