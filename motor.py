@@ -11,28 +11,14 @@ LIGAS_COD = {
     "Inglaterra - Championship": ("E1", "B"),
     "Inglaterra - League One": ("E2", "B"),
     "Inglaterra - League Two": ("E3", "B"),
-    "Inglaterra - National League": ("EC", "B"),
     "Escocia - Premiership": ("SC0", "A"),
     "Escocia - Championship": ("SC1", "B"),
-    "Escocia - League One": ("SC2", "B"),
-    "Escocia - League Two": ("SC3", "B"),
-    "Espana - LaLiga": ("SP1", "B"),
-    "Espana - Segunda Division": ("SP2", "C"),
     "Italia - Serie A": ("I1", "B"),
     "Italia - Serie B": ("I2", "C"),
+    "Espana - LaLiga": ("SP1", "B"),
     "Alemania - Bundesliga": ("D1", "A"),
-    "Alemania - 2. Bundesliga": ("D2", "A"),
     "Francia - Ligue 1": ("F1", "B"),
-    "Francia - Ligue 2": ("F2", "C"),
-    "Portugal - Primeira Liga": ("P1", "B"),
-    "Paises Bajos - Eredivisie": ("N1", "A"),
-    "Belgica - Pro League": ("B1", "A"),
-    "Grecia - Super League": ("G1", "C"),
-    "Turquia - Super Lig": ("T1", "B"),
-    "Argentina - Liga Profesional": ("ARG", "C"),
-    "Brasil - Serie A": ("BRA", "B"),
-    "EE.UU. - MLS": ("USA", "A"),
-    "Mexico - Liga MX": ("MEX", "B")
+    "Belgica - Pro League": ("B1", "A")
 }
 
 PERFILES = {
@@ -47,65 +33,43 @@ ALIAS_EQUIPOS = {
     "nottingham forest": "nott'm forest", "manchester united": "man united",
     "manchester city": "man city", "milton keynes": "mk dons", "afc wimbledon": "wimbledon",
     "oxford united": "oxford", "peterborough united": "peterborough",
-    "cambridge united": "cambridge", "carlisle united": "carlisle",
-    "colchester united": "colchester", "newport county": "newport",
-    "harrogate town": "harrogate", "crawley town": "crawley",
-    "swindon town": "swindon", "mansfield town": "mansfield",
-    "shrewsbury town": "shrewsbury", "northampton town": "northampton",
-    "rotherham united": "rotherham", "bolton wanderers": "bolton",
-    "wycombe wanderers": "wycombe", "burton albion": "burton",
-    "charlton athletic": "charlton", "lincoln city": "lincoln",
-    "huddersfield town": "huddersfield", "blackburn rovers": "blackburn",
-    "preston north end": "preston", "stoke city": "stoke",
-    "coventry city": "coventry", "norwich city": "norwich",
+    "cambridge united": "cambridge", "huddersfield town": "huddersfield",
+    "blackburn rovers": "blackburn", "preston north end": "preston",
+    "stoke city": "stoke", "coventry city": "coventry", "norwich city": "norwich",
     "leicester city": "leicester", "ipswich town": "ipswich",
     "leeds united": "leeds", "west ham united": "west ham",
     "newcastle united": "newcastle", "tottenham hotspur": "tottenham",
-    "brighton & hove": "brighton", "crystal palace": "crystal palace",
-    "aston villa": "aston villa", "dundee united": "dundee united",
-    "st johnstone": "st johnstone", "st mirren": "st mirren",
-    "heart of midlothian": "hearts", "hibernian": "hibernian",
-    "inter milan": "inter", "ac milan": "milan", "hellas verona": "verona",
-    "atletico madrid": "ath madrid", "athletic bilbao": "ath bilbao",
-    "real betis": "betis", "real sociedad": "sociedad", "celta vigo": "celta"
+    "hull city": "hull", "swansea city": "swansea", "cardiff city": "cardiff",
+    "bristol city": "bristol city", "birmingham city": "birmingham",
+    "oud-heverlee": "oud-heverlee leuven", "oh leuven": "oud-heverlee leuven",
+    "inter milan": "inter", "ac milan": "milan", "hellas verona": "verona"
 }
 
 def obtener_colores_camiseta(equipo, es_local=True):
     e = equipo.lower()
-    if any(k in e for k in ["arsenal", "liverpool", "man united", "bayern", "benfica", "river", "independiente", "america", "chivas", "nottingham", "charlton", "barnsley", "aberdeen", "wrexham"]):
+    if any(k in e for k in ["arsenal", "liverpool", "man united", "bayern", "benfica", "nottingham", "charlton", "barnsley", "aberdeen"]):
         return ("#DA291C", "#FFFFFF")
-    if any(k in e for k in ["chelsea", "everton", "leicester", "ips", "rangers", "porto", "napoli", "lazio", "inter", "atalanta", "boca", "racing", "cruz azul", "cardiff", "huddersfield", "millwall", "portsmouth", "peterborough", "stockport", "dundee"]):
+    if any(k in e for k in ["chelsea", "everton", "leicester", "rangers", "napoli", "inter", "cardiff", "huddersfield", "millwall", "portsmouth"]):
         return ("#034694", "#FFFFFF")
-    if any(k in e for k in ["man city", "celta", "belgrano", "temperley", "coventry", "wycombe"]):
+    if any(k in e for k in ["man city", "celta", "coventry", "wycombe"]):
         return ("#6CABDD", "#FFFFFF")
-    if any(k in e for k in ["real madrid", "tottenham", "sevilla", "valencia", "lyon", "olympique", "swansea", "preston", "derby", "leeds", "fulham", "bolton"]):
+    if any(k in e for k in ["real madrid", "tottenham", "sevilla", "swansea", "preston", "derby", "leeds", "fulham"]):
         return ("#FFFFFF", "#111827")
-    if any(k in e for k in ["barcelona", "psg", "san lorenzo", "basel", "palace"]):
-        return ("#004D98", "#A50044")
-    if any(k in e for k in ["dortmund", "villarreal", "penarol", "defensa", "watford", "burton", "oxford", "norwich"]):
+    if any(k in e for k in ["dortmund", "villarreal", "watford", "oxford", "norwich", "hull", "wolverhampton", "wolves"]):
         return ("#FDE100", "#111827")
-    if any(k in e for k in ["celtic", "betis", "sporting", "palmeiras", "ferro", "banfield", "plymouth", "hibernian", "yeovil"]):
+    if any(k in e for k in ["celtic", "betis", "sporting", "plymouth", "hibernian"]):
         return ("#00954C", "#FFFFFF")
-    if any(k in e for k in ["juventus", "newcastle", "santos", "atletico mg", "notts", "st mirren"]):
+    if any(k in e for k in ["juventus", "newcastle", "notts", "st mirren"]):
         return ("#111827", "#FFFFFF")
     return ("#2563EB", "#FFFFFF") if es_local else ("#DC2626", "#FFFFFF")
 
 @st.cache_data(ttl=21600)
 def cargar_csv_historico(cod):
-    if cod in ["ARG", "BRA", "USA", "MEX"]:
-        url = f"https://football-data.co.uk{cod}.csv"
-        try:
-            df = pd.read_csv(url, on_bad_lines="skip")
-            ren = {"Home": "HomeTeam", "Away": "AwayTeam", "HG": "FTHG", "AG": "FTAG"}
-            df = df.rename(columns=ren)
-            return df.tail(450)
-        except Exception:
-            return pd.DataFrame()
     dfs = []
-    for temp in ["2627", "2526", "2425"]:
+    for temp in ["2627", "2526"]:
         url = f"https://football-data.co.uk{temp}/{cod}.csv"
         try:
-            df_t = pd.read_csv(url, on_bad_lines="skip")
+            df_t = pd.read_csv(url, storage_options={"User-Agent": "Mozilla/5.0"}, on_bad_lines="skip")
             if not df_t.empty and "HomeTeam" in df_t.columns:
                 dfs.append(df_t)
         except Exception:
@@ -150,12 +114,10 @@ def buscar_equipo_global(db, consulta):
                     return (str(eq), cod, info["nombre"], info["perf"], df)
     return None
 SLUGS_ESPN = {
-    "E0": "eng.1", "E1": "eng.2", "E2": "eng.3", "E3": "eng.4", "EC": "eng.5",
-    "SC0": "sco.1", "SC1": "sco.2", "SC2": "sco.3", "SC3": "sco.4",
-    "SP1": "esp.1", "SP2": "esp.2", "I1": "ita.1", "I2": "ita.2",
-    "D1": "ger.1", "D2": "ger.2", "F1": "fra.1", "F2": "fra.2",
-    "P1": "por.1", "N1": "ned.1", "B1": "bel.1", "G1": "gre.1",
-    "T1": "tur.1", "ARG": "arg.1", "BRA": "bra.1", "USA": "usa.1", "MEX": "mex.1"
+    "E0": "eng.1", "E1": "eng.2", "E2": "eng.3", "E3": "eng.4",
+    "SC0": "sco.1", "SC1": "sco.2",
+    "I1": "ita.1", "I2": "ita.2",
+    "SP1": "esp.1", "D1": "ger.1", "F1": "fra.1", "B1": "bel.1"
 }
 
 @st.cache_data(ttl=600)
