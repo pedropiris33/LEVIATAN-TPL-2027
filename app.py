@@ -18,19 +18,20 @@ st.markdown("""
 .stApp { background-color: #070B14; color: #FFFFFF; }
 label, p, span, div[data-testid="stMarkdownContainer"] { color: #F8FAFC !important; }
 input, select, textarea { color: #FFFFFF !important; background-color: #1E293B !important; border: 1px solid #475569 !important; }
-button[kind="secondary"], button[kind="primary"] { background-color: #1E293B !important; color: #38BDF8 !important; border: 1px solid #38BDF8 !important; font-weight: 800 !important; }
+button[kind="secondary"], button[kind="primary"] { background-color: #1E293B !important; color: #00F0FF !important; border: 1px solid #00F0FF !important; font-weight: 800 !important; }
 div[data-baseweb="tab-list"] button { color: #CBD5E1 !important; font-weight: 700 !important; }
-div[data-baseweb="tab-list"] button[aria-selected="true"] { color: #38BDF8 !important; border-bottom-color: #38BDF8 !important; }
-.hdr-box { background: linear-gradient(135deg, #0F172A, #1E293B); border: 1px solid #38BDF8; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+div[data-baseweb="tab-list"] button[aria-selected="true"] { color: #00F0FF !important; border-bottom-color: #00F0FF !important; }
+div[data-testid="stAlert"] { background-color: #1E293B !important; border: 1px solid #00F0FF !important; color: #FFFFFF !important; }
+.hdr-box { background: linear-gradient(135deg, #0F172A, #1E293B); border: 1px solid #00F0FF; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
 .card-aprobada { background: #052E16; border: 2px solid #22C55E; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
 .card-resp { background: #422006; border: 2px solid #F59E0B; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
 .card-bloqueada { background: #450A0A; border: 2px solid #EF4444; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
-.card-player { background: #0C4A6E; border: 2px solid #38BDF8; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+.card-player { background: #0C4A6E; border: 2px solid #00F0FF; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
 .reg-banner { background: #1E1B4B; border: 1px solid #818CF8; border-radius: 10px; padding: 10px; margin-bottom: 10px; font-size: 13px; color: #FFFFFF !important; }
 .badge-g { background: #22C55E; color: #052E16 !important; font-weight: 900; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
 .badge-y { background: #F59E0B; color: #422006 !important; font-weight: 900; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
 .badge-r { background: #EF4444; color: #FFFFFF !important; font-weight: 900; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
-.badge-b { background: #38BDF8; color: #082F49 !important; font-weight: 900; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
+.badge-b { background: #00F0FF; color: #082F49 !important; font-weight: 900; padding: 2px 8px; border-radius: 6px; font-size: 12px; }
 .big-num { font-size: 20px; font-weight: 900; color: #FFFFFF !important; }
 .sub-txt { font-size: 12px; color: #E2E8F0 !important; }
 </style>
@@ -80,7 +81,7 @@ def dibujar_cancha_svg(local, visita, xi_l, xi_v, arbitro, col_l, col_v):
     pos_l = [(75,180),(155,60),(155,140),(155,220),(155,300),(235,110),(235,250),(315,70),(315,180),(315,290),(375,180)]
     pos_v = [(725,180),(645,60),(645,140),(645,220),(645,300),(565,110),(565,250),(485,70),(485,180),(485,290),(425,180)]
     svg = [
-        '<svg viewBox="0 0 800 360" style="width:100%; border-radius:12px; border:1px solid #38BDF8; background:#14532D;">',
+        '<svg viewBox="0 0 800 360" style="width:100%; border-radius:12px; border:1px solid #00F0FF; background:#14532D;">',
         '<rect x="15" y="15" width="770" height="330" fill="none" stroke="#86EFAC" stroke-width="2"/>',
         '<line x1="400" y1="15" x2="400" y2="345" stroke="#86EFAC" stroke-width="2"/>',
         '<circle cx="400" cy="180" r="45" fill="none" stroke="#86EFAC" stroke-width="2"/>',
@@ -285,7 +286,7 @@ def analizar_partido(local, visita, sl, sv, perf, n_eq, df_bp, xi_data, es_inter
 
 c_t1, c_t2 = st.columns([4, 1])
 with c_t1:
-    st.markdown(f'<div class="hdr-box" style="display:flex;align-items:center;gap:12px;">{LOGO_LEVIATAN_SVG}<div><b style="font-size:19px;color:#00F0FF;">LEVIATAN TLP 2027</b><br><span class="sub-txt">Wolf Pack Edition · Corte 78% · Top Jugadores</span></div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="hdr-box" style="display:flex;align-items:center;gap:12px;">{LOGO_LEVIATAN_SVG}<div><b style="font-size:19px;color:#00F0FF;">LEVIATAN TLP 2027</b><br><span class="sub-txt">Wolf Pack Edition · 26 Ligas · Corte 78%</span></div></div>', unsafe_allow_html=True)
 with c_t2:
     if st.button("🔄 Sync"):
         st.cache_data.clear()
@@ -302,7 +303,7 @@ with tabs[0]:
         res_l = buscar_equipo_global(db_ligas, txt_l)
         res_v = buscar_equipo_global(db_ligas, txt_v)
         if not res_l or not res_v:
-            st.error("Equipo no encontrado en bases auto. Usa la pestana 🌐 Manual.")
+            st.markdown('<div class="card-bloqueada"><b>⚠️ Equipo no encontrado en bases auto. Usa la pestaña 🌐 Manual.</b></div>', unsafe_allow_html=True)
         else:
             eq_l, cod_l, nom_l, perf_l, df_l = res_l
             eq_v, cod_v, nom_v, perf_v, df_v = res_v
@@ -336,7 +337,7 @@ with tabs[0]:
         if aprobadas and st.button("✅ APOSTADO — GUARDAR EN AUDITORIA", use_container_width=True):
             nueva = pd.DataFrame([{"Fecha": xi["fecha_partido"], "Liga": sc["liga"], "Partido": f"{sc['local']} vs {sc['visita']}", "Seleccion": " + ".join(aprobadas), "XI_Guardado": "Auto", "Marcador": "-", "Estado": "PENDIENTE"}])
             st.session_state.base_propia = pd.concat([nueva, st.session_state.base_propia], ignore_index=True)
-            st.success("Guardado en Base & IA!")
+            st.markdown('<div class="card-aprobada"><b>✅ Guardado en Base & IA!</b></div>', unsafe_allow_html=True)
 
 with tabs[1]:
     m_l = st.text_input("Local Manual", "Local")
@@ -366,16 +367,16 @@ with tabs[2]:
             df_up = pd.read_csv(up)
             if set(COLS_BP).issubset(df_up.columns):
                 st.session_state.base_propia = df_up[COLS_BP].copy()
-                st.success(f"Cargadas {len(df_up)} filas correctamente.")
+                st.markdown(f'<div class="card-aprobada"><b>✅ Cargadas {len(df_up)} filas correctamente.</b></div>', unsafe_allow_html=True)
             else:
-                st.warning("El CSV debe tener las 7 columnas oficiales de BASE_PROPIA.csv.")
+                st.markdown('<div class="card-resp"><b>⚠️ El CSV debe tener las 7 columnas oficiales de BASE_PROPIA.csv.</b></div>', unsafe_allow_html=True)
         except Exception as ex:
-            st.error(f"Error leyendo CSV: {ex}")
+            st.markdown(f'<div class="card-bloqueada"><b>❌ Error leyendo CSV: {ex}</b></div>', unsafe_allow_html=True)
     if not st.session_state.base_propia.empty:
         ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic")
         st.session_state.base_propia = ed
         cerr = ed[ed["Estado"].isin(["VERDE", "ROJO"])]
         if not cerr.empty:
             v_cnt = int((cerr["Estado"] == "VERDE").sum())
-            st.info(f"Memoria activa: {len(cerr)} cerradas · {v_cnt} Verdes ({v_cnt/len(cerr)*100:.1f}%)")
+            st.markdown(f'<div class="reg-banner"><b>📊 Memoria activa:</b> {len(cerr)} cerradas · {v_cnt} Verdes ({v_cnt/len(cerr)*100:.1f}%)</div>', unsafe_allow_html=True)
         st.download_button("💾 Descargar BASE_PROPIA.csv", ed.to_csv(index=False).encode("utf-8"), "BASE_PROPIA.csv", "text/csv", use_container_width=True)
