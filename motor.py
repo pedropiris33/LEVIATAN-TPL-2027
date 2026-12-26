@@ -19,7 +19,10 @@ LIGAS_COD = {
     "Espana - LaLiga": ("SP1", "B"),
     "Alemania - Bundesliga": ("D1", "A"),
     "Francia - Ligue 1": ("F1", "B"),
-    "Belgica - Pro League": ("B1", "A")
+    "Belgica - Pro League": ("B1", "A"),
+    "Portugal - Primeira Liga": ("P1", "B"),
+    "Paises Bajos - Eredivisie": ("N1", "A"),
+    "Turquia - Super Lig": ("T1", "B")
 }
 
 PERFILES = {
@@ -43,24 +46,27 @@ ALIAS_EQUIPOS = {
     "hull city": "hull", "swansea city": "swansea", "cardiff city": "cardiff",
     "bristol city": "bristol city", "birmingham city": "birmingham",
     "oud-heverlee": "oud-heverlee leuven", "oh leuven": "oud-heverlee leuven",
-    "inter milan": "inter", "ac milan": "milan", "hellas verona": "verona"
+    "inter milan": "inter", "ac milan": "milan", "hellas verona": "verona",
+    "fenerbahce": "fenerbahce", "galatasaray": "galatasaray", "besiktas": "besiktas",
+    "trabzonspor": "trabzonspor", "basaksehir": "buyuksehyr", "sporting lisboa": "sp lisbon",
+    "sporting cp": "sp lisbon", "benfica": "benfica", "porto": "porto", "braga": "sp braga"
 }
 
 def obtener_colores_camiseta(equipo, es_local=True):
     e = equipo.lower()
-    if any(k in e for k in ["arsenal", "liverpool", "man united", "bayern", "benfica", "nottingham", "charlton", "barnsley", "aberdeen"]):
+    if any(k in e for k in ["arsenal", "liverpool", "man united", "bayern", "benfica", "nottingham", "charlton", "barnsley", "aberdeen", "galatasaray", "braga", "ajax"]):
         return ("#DA291C", "#FFFFFF")
-    if any(k in e for k in ["chelsea", "everton", "leicester", "rangers", "napoli", "inter", "cardiff", "huddersfield", "millwall", "portsmouth"]):
+    if any(k in e for k in ["chelsea", "everton", "leicester", "rangers", "napoli", "inter", "cardiff", "huddersfield", "millwall", "portsmouth", "porto"]):
         return ("#034694", "#FFFFFF")
     if any(k in e for k in ["man city", "celta", "coventry", "wycombe"]):
         return ("#6CABDD", "#FFFFFF")
-    if any(k in e for k in ["real madrid", "tottenham", "sevilla", "swansea", "preston", "derby", "leeds", "fulham"]):
+    if any(k in e for k in ["real madrid", "tottenham", "sevilla", "swansea", "preston", "derby", "leeds", "fulham", "feyenoord"]):
         return ("#FFFFFF", "#111827")
-    if any(k in e for k in ["dortmund", "villarreal", "watford", "oxford", "norwich", "hull", "wolverhampton", "wolves"]):
+    if any(k in e for k in ["dortmund", "villarreal", "watford", "oxford", "norwich", "hull", "wolverhampton", "wolves", "fenerbahce"]):
         return ("#FDE100", "#111827")
-    if any(k in e for k in ["celtic", "betis", "sporting", "plymouth", "hibernian"]):
+    if any(k in e for k in ["celtic", "betis", "sporting", "sp lisbon", "plymouth", "hibernian"]):
         return ("#00954C", "#FFFFFF")
-    if any(k in e for k in ["juventus", "newcastle", "notts", "st mirren"]):
+    if any(k in e for k in ["juventus", "newcastle", "notts", "st mirren", "besiktas"]):
         return ("#111827", "#FFFFFF")
     return ("#2563EB", "#FFFFFF") if es_local else ("#DC2626", "#FFFFFF")
 
@@ -122,7 +128,8 @@ SLUGS_ESPN = {
     "E0": "eng.1", "E1": "eng.2", "E2": "eng.3", "E3": "eng.4",
     "SC0": "sco.1", "SC1": "sco.2",
     "I1": "ita.1", "I2": "ita.2",
-    "SP1": "esp.1", "D1": "ger.1", "F1": "fra.1", "B1": "bel.1"
+    "SP1": "esp.1", "D1": "ger.1", "F1": "fra.1", "B1": "bel.1",
+    "P1": "por.1", "N1": "ned.1", "T1": "tur.1"
 }
 
 @st.cache_data(ttl=600)
