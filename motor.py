@@ -135,7 +135,6 @@ def _normalizar_busqueda(texto, cod_liga=None):
     if any(k in e for k in ["juventus", "newcastle", "notts", "st mirren", "besiktas"]):
         return ("#111827", "#FFFFFF")
     return ("#2563EB", "#FFFFFF") if es_local else ("#DC2626", "#FFFFFF")
-
 @st.cache_data(ttl=21600, show_spinner=False)
 def cargar_csv_historico(cod):
     dfs = []
@@ -180,7 +179,6 @@ def cargar_todas_las_ligas():
         if not df.empty and "HomeTeam" in df.columns:
             db[cod] = {"nombre": nombre_l, "perf": perf, "df": df}
     return db
-
 def calcular_h2h_btts(df, local, visita):
     if df is None or df.empty or "HomeTeam" not in df.columns:
         return None, 0
@@ -218,7 +216,6 @@ def _buscar_en_competencia(df, cod, info, q_raw, q_alias):
         eq = mapa_limpio[cercanos[0]]
         return [(eq, cod, info["nombre"], info["perf"], df)]
     return []
-
 def buscar_equipo_global(db, consulta, cod_liga=None):
     q_raw = _limpiar_txt(consulta)
     if not q_raw:
@@ -232,7 +229,7 @@ def buscar_equipo_global(db, consulta, cod_liga=None):
             return {"ambiguo": True, "candidatos": cands}
         return None
 
-    orden_cods = [c for c in PRIORIDAD_LIGAS if c in db] + [c for c in db if c not in PRIORIDAD_LIGAS]
+orden_cods = [c for c in PRIORIDAD_LIGAS if c in db] + [c for c in db if c not in PRIORIDAD_LIGAS]
     exactos = []
     for cod in orden_cods:
         q_alias = _normalizar_busqueda(q_raw, cod)
