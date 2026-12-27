@@ -7,6 +7,7 @@ import urllib.request
 import json
 import io
 import difflib
+import unicodedata
 
 LIGAS_COD = {
     "Inglaterra - Premier League": ("E0", "A"),
@@ -37,6 +38,12 @@ LIGAS_COD = {
     "Mexico - Liga MX": ("MEX", "B")
 }
 
+PRIORIDAD_LIGAS = [
+    "E0", "SP1", "I1", "D1", "F1", "E1", "P1", "N1", "B1",
+    "SC0", "T1", "G1", "I2", "SP2", "D2", "F2", "E2", "E3",
+    "EC", "SC1", "SC2", "SC3", "ARG", "BRA", "USA", "MEX"
+]
+
 PERFILES = {
     "A": {"g": 2.95, "r": 25.0, "sot": 8.6, "c": 10.4, "t": 3.8, "f": 22.0},
     "B": {"g": 2.55, "r": 23.0, "sot": 7.8, "c": 9.8,  "t": 4.6, "f": 25.0},
@@ -66,14 +73,31 @@ ALIAS_EQUIPOS = {
     "atletico madrid": "ath madrid", "athletic bilbao": "ath bilbao",
     "real betis": "betis", "real sociedad": "sociedad", "celta vigo": "celta",
     "sporting lisboa": "sp lisbon", "sporting cp": "sp lisbon", "braga": "sp braga",
-    "basaksehir": "buyuksehyr"
+    "basaksehir": "buyuksehyr", "river": "river plate", "boca": "boca juniors"
 }
 
+def _limpiar_txt(s):
+    s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode("ascii")
+    return " ".join(s.lower().strip().split())
+
+def _normalizar_busqueda(texto, cod_liga=None):
+    q = _limpiar_txt(texto)
+    if not q:
+        return q
+    if q == "arsenal":
+        return "arsenal sarandi" if cod_liga == "ARG" else "arsenal"
+    if q in ALIAS_EQUIPOS:
+        return ALIAS_EQUIPOS[q]
+    for largo, corto in sorted(ALIAS_EQUIPOS.items(), key=lambda x: -len(x[0])):
+        if largo in q:
+            return corto
+    return q
+
 def obtener_colores_camiseta(equipo, es_local=True):
-    e = equipo.lower()
-    if any(k in e for k in ["arsenal", "liverpool", "man united", "bayern", "benfica", "nottingham", "charlton", "barnsley", "aberdeen", "galatasaray", "braga", "ajax", "standard"]):
+    e = _limpiar_txt(equipo)
+    if any(k in e for k in ["arsenal", "liverpool", "man united", "bayern", "benfica", "nottingham", "charlton", "barnsley", "aberdeen", "galatasaray", "braga", "ajax", "standard", "river"]):
         return ("#DA291C", "#FFFFFF")
-    if any(k in e for k in ["chelsea", "everton", "leicester", "rangers", "napoli", "inter", "cardiff", "huddersfield", "millwall", "portsmouth", "porto"]):
+    if any(k in e for k in ["chelsea", "everton", "leicester", "rangers", "napoli", "inter", "cardiff", "huddersfield", "millwall", "portsmouth", "porto", "boca"]):
         return ("#034694", "#FFFFFF")
     if any(k in e for k in ["man city", "celta", "coventry", "wycombe"]):
         return ("#6CABDD", "#FFFFFF")
@@ -127,38 +151,77 @@ def cargar_todas_las_ligas():
         if not df.empty and "HomeTeam" in df.columns:
             db[cod] = {"nombre": nombre_l, "perf": perf, "df": df}
     return db
+def _buscar_en_competencia(df, cod, info, q_raw, q_alias):
+    eqs = [str(e).strip() for e in pd.concat([df["HomeTeam"], df["AwayTeam"]]).dropna().unique()]
+    mapa_limpio = {_limpiar_txt(e): e for e in eqs}
+    if q_raw in mapa_limpio:
+        eq = mapa_limpio[q_raw]
+        return [(eq, cod, info["nombre"], info["perf"], df)]
+    if q_alias in mapa_limpio:
+        eq = mapa_limpio[q_alias]
+        return [(eq, cod, info["nombre"], info["perf"], df)]
+    hits = []
+    for limpio, orig in mapa_limpio.items():
+        if q_raw == "arsenal" and cod == "ARG" and "sarandi" in limpio:
+            continue
+        palabras = limpio.split()
+        if q_alias == palabras[0] or (len(q_alias) >= 5 and q_alias in limpio):
+            hits.append((orig, cod, info["nombre"], info["perf"], df))
+    if hits:
+        return hits
+    cercanos = difflib.get_close_matches(q_alias, list(mapa_limpio.keys()), n=1, cutoff=0.80)
+    if cercanos:
+        eq = mapa_limpio[cercanos[0]]
+        return [(eq, cod, info["nombre"], info["perf"], df)]
+    return []
 
-def _normalizar_busqueda(texto):
-    q = texto.strip().lower()
-    for largo, corto in ALIAS_EQUIPOS.items():
-        if largo in q:
-            return corto
-    return q
-
-def buscar_equipo_global(db, consulta):
-    q_raw = consulta.strip().lower()
+def buscar_equipo_global(db, consulta, cod_liga=None):
+    q_raw = _limpiar_txt(consulta)
     if not q_raw:
         return None
-    q_alias = _normalizar_busqueda(q_raw)
-    candidatos_q = [q_alias, q_raw] if q_alias != q_raw else [q_raw]
-    todos_eq = {}
-    for cod, info in db.items():
-        df = info["df"]
-        eqs = pd.concat([df["HomeTeam"], df["AwayTeam"]]).dropna().unique()
+    if cod_liga and cod_liga in db:
+        q_alias = _normalizar_busqueda(q_raw, cod_liga)
+        cands = _buscar_en_competencia(db[cod_liga]["df"], cod_liga, db[cod_liga], q_raw, q_alias)
+        if len(cands) == 1:
+            return cands[0]
+        if len(cands) > 1:
+            return {"ambiguo": True, "candidatos": cands}
+        return None
+
+    orden_cods = [c for c in PRIORIDAD_LIGAS if c in db] + [c for c in db if c not in PRIORIDAD_LIGAS]
+    exactos = []
+    for cod in orden_cods:
+        q_alias = _normalizar_busqueda(q_raw, cod)
+        eqs = [str(e).strip() for e in pd.concat([db[cod]["df"]["HomeTeam"], db[cod]["df"]["AwayTeam"]]).dropna().unique()]
         for eq in eqs:
-            s_eq = str(eq)
-            todos_eq[s_eq.lower()] = (s_eq, cod, info["nombre"], info["perf"], df)
-    for q in candidatos_q:
-        if q in todos_eq:
-            return todos_eq[q]
-    for q in candidatos_q:
-        for k, val in todos_eq.items():
-            if q in k:
-                return val
-    cercanos = difflib.get_close_matches(q_alias, list(todos_eq.keys()), n=1, cutoff=0.68)
-    if cercanos:
-        return todos_eq[cercanos[0]]
+            el = _limpiar_txt(eq)
+            if el in (q_raw, q_alias):
+                if q_raw == "arsenal" and cod == "ARG" and "sarandi" in el:
+                    continue
+                exactos.append((eq, cod, db[cod]["nombre"], db[cod]["perf"], db[cod]["df"]))
+    if len(exactos) == 1:
+        return exactos[0]
+    if len(exactos) > 1:
+        return {"ambiguo": True, "candidatos": exactos}
+
+    parciales = []
+    for cod in orden_cods:
+        q_alias = _normalizar_busqueda(q_raw, cod)
+        parciales.extend(_buscar_en_competencia(db[cod]["df"], cod, db[cod], q_raw, q_alias))
+
+    vistos = set()
+    unicos = []
+    for c in parciales:
+        clave = (c[0], c[1])
+        if clave not in vistos:
+            vistos.add(clave)
+            unicos.append(c)
+    if len(unicos) == 1:
+        return unicos[0]
+    if len(unicos) > 1:
+        return {"ambiguo": True, "candidatos": unicos}
     return None
+
 SLUGS_ESPN = {
     "E0": "eng.1", "E1": "eng.2", "E2": "eng.3", "E3": "eng.4", "EC": "eng.5",
     "SC0": "sco.1", "SC1": "sco.2", "SC2": "sco.3", "SC3": "sco.4",
@@ -170,21 +233,45 @@ SLUGS_ESPN = {
     "ARG": "arg.1", "BRA": "bra.1", "USA": "usa.1", "MEX": "mex.1"
 }
 
+def _coincide_equipo_espn(nombre_csv, nombre_espn):
+    a = _limpiar_txt(nombre_csv)
+    b = _limpiar_txt(nombre_espn)
+    if not a or not b:
+        return False
+    if a == b or a in b or b in a:
+        return True
+    tokens_a = {t for t in a.split() if len(t) >= 4 and t not in {"city", "united", "town", "club", "real", "sporting"}}
+    tokens_b = {t for t in b.split() if len(t) >= 4 and t not in {"city", "united", "town", "club", "real", "sporting"}}
+    if tokens_a and tokens_b and (tokens_a & tokens_b):
+        return True
+    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.78
+
 @st.cache_data(ttl=600)
 def buscar_xi_arbitro_espn(cod_liga, local, visita):
     slug = SLUGS_ESPN.get(cod_liga, "eng.1")
     base_api = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug])
     url_sb = "/".join([base_api, "scoreboard"])
     res = {"arbitro": "Pendiente", "xi_l": [], "xi_v": [], "fecha_partido": datetime.datetime.now().strftime("%Y-%m-%d")}
-    ql, qv = local.lower()[:4], visita.lower()[:4]
     try:
         req = urllib.request.Request(url_sb, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=5) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         ev_id = None
         for ev in data.get("events", []):
-            nom = ev.get("name", "").lower()
-            if ql in nom or qv in nom:
+            comps = ev.get("competitions", [])
+            if not comps:
+                continue
+            competitors = comps[0].get("competitors", [])
+            if len(competitors) < 2:
+                continue
+            espn_home, espn_away = "", ""
+            for c in competitors:
+                t_name = c.get("team", {}).get("displayName", "") or c.get("team", {}).get("shortDisplayName", "")
+                if c.get("homeAway") == "home":
+                    espn_home = t_name
+                elif c.get("homeAway") == "away":
+                    espn_away = t_name
+            if _coincide_equipo_espn(local, espn_home) and _coincide_equipo_espn(visita, espn_away):
                 ev_id = ev.get("id")
                 res["fecha_partido"] = ev.get("date", "")[:10]
                 break
@@ -197,9 +284,10 @@ def buscar_xi_arbitro_espn(cod_liga, local, visita):
             if offs:
                 res["arbitro"] = offs[0].get("displayName", "Pendiente")
             rosters = sdata.get("rosters", [])
-            for idx_r, r in enumerate(rosters[:2]):
-                tm_nom = r.get("team", {}).get("displayName", "").lower()
-                es_loc = (ql in tm_nom) or (idx_r == 0 and qv not in tm_nom)
+            for r in rosters[:2]:
+                tm_nom = r.get("team", {}).get("displayName", "")
+                ha = r.get("homeAway", "")
+                es_loc = (ha == "home") or _coincide_equipo_espn(local, tm_nom)
                 lista = []
                 for ath in r.get("roster", []):
                     if ath.get("starter", False):
@@ -257,10 +345,13 @@ def matriz_poisson_dc(lam_l, lam_v, rho=-0.10):
     p10 = float(mat[1, 0] + mat[0, 1]) * 100.0
     po05 = 100.0 - p00
     po15 = 100.0 - p00 - p10
+    btts_si = float(mat[1:, 1:].sum()) * 100.0
+    btts_no = 100.0 - btts_si
     return {
         "p1": p1, "px": px, "p2": p2,
         "p1x": p1 + px, "px2": px + p2,
-        "p00": p00, "po05": po05, "po15": po15
+        "p00": p00, "po05": po05, "po15": po15,
+        "btts_si": btts_si, "btts_no": btts_no
     }
 
 def simulacion_montecarlo(lam_l, lam_v, cor_tot, vol_cor, um_c, n_sims=10000):
@@ -270,9 +361,12 @@ def simulacion_montecarlo(lam_l, lam_v, cor_tot, vol_cor, um_c, n_sims=10000):
     gt = gl + gv
     sigma_c = max(1.8, vol_cor)
     ct = rng.normal(cor_tot, sigma_c, n_sims)
+    mc_btts = float(np.mean((gl >= 1) & (gv >= 1))) * 100.0
     return {
         "mc_o15": float(np.mean(gt > 1.5)) * 100.0,
         "mc_1x": float(np.mean(gl >= gv)) * 100.0,
         "mc_x2": float(np.mean(gv >= gl)) * 100.0,
-        "mc_cor": float(np.mean(ct > um_c)) * 100.0
+        "mc_cor": float(np.mean(ct > um_c)) * 100.0,
+        "mc_btts_si": mc_btts,
+        "mc_btts_no": 100.0 - mc_btts
     }
