@@ -633,3 +633,25 @@ with tabs[1]:
     if st.button("⚡ CALCULAR MANUAL", use_container_width=True):
         sl_m = {"gf":[gfl]*6,"gc":[gcl]*6,"goles_1t":[],"rf":[12]*6,"rc":[10]*6,"sf":[4.5]*6,"sc":[3.8]*6,"cf":[5]*6,"cc":[4]*6,"tf":[2]*6,"goles_tot":[gfl+gcl]*6,"btts_hist":[1 if (gfl>=1 and gcl>=1) else 0]*6,"cor_tot":[corl]*6,"rem_tot":[22]*6,"sot_tot":[8]*6,"tar_tot":[4]*6,"pts":[2]*6,"no_pierde":[1]*6}
         sv_m = {"gf":[gfv]*6,"gc":[gcv]*6,"goles_1t":[],"rf":[11]*6,"rc":[11]*6,"sf":[4.0]*6,"sc":[4.2]*6,"cf":[4]*6,"cc":[5]*6,"tf":[2]*6,"goles_tot":[gfv+gcv]*6,"btts_hist
+        sl_m = {"gf": [gfl]*6, "gc": [gcl]*6, "goles_1t": [], "rf": [12]*6, "rc": [10]*6, "sf": [4.5]*6, "sc": [3.8]*6, "cf": [5]*6, "cc": [4]*6, "tf": [2]*6, "goles_tot": [gfl+gcl]*6, "btts_hist": [1 if (gfl>=1 and gcl>=1) else 0]*6, "cor_tot": [corl]*6, "rem_tot": [22]*6, "sot_tot": [8]*6, "tar_tot": [4]*6, "pts": [2]*6, "no_pierde": [1]*6}
+        sv_m = {"gf": [gfv]*6, "gc": [gcv]*6, "goles_1t": [], "rf": [11]*6, "rc": [11]*6, "sf": [4.0]*6, "sc": [4.2]*6, "cf": [4]*6, "cc": [5]*6, "tf": [2]*6, "goles_tot": [gfv+gcv]*6, "btts_hist": [1 if (gfv>=1 and gcv>=1) else 0]*6, "cor_tot": [corv]*6, "rem_tot": [22]*6, "sot_tot": [8]*6, "tar_tot": [4]*6, "pts": [1]*6, "no_pierde": [1]*6}
+        xi_m = {"arbitro": "Manual", "xi_confirmado": False, "xi_l": [], "xi_v": [], "fecha_partido": datetime.datetime.now().strftime("%Y-%m-%d")}
+        out_m = analizar_partido(m_l, m_v, sl_m, sv_m, m_p, st.session_state.base_propia, xi_m, False)
+        for _, tit, sel, prob, det, est, stk in out_m["tarjetas"]:
+            cls = "card-g" if est == "APROBADA" else ("card-y" if est == "RESPONSABILIDAD" else "card-r")
+            st.markdown(f'<div class="{cls}"><b>{tit} · {est}</b><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">{det}</div></div>', unsafe_allow_html=True)
+with tabs[2]:
+    auto_auditar_pendientes()
+    if st.button("⚡ Verificar Marcadores Ahora", use_container_width=True):
+        auto_auditar_pendientes()
+        st.rerun()
+    up = st.file_uploader("📤 Cargar CSV Historico", type=["csv"])
+    if up is not None:
+        df_up = pd.read_csv(up)
+        if set(COLS_BP).issubset(df_up.columns):
+            st.session_state.base_propia = df_up[COLS_BP].copy()
+            st.markdown('<div class="card-g"><b>✅ CSV cargado.</b></div>', unsafe_allow_html=True)
+    if not st.session_state.base_propia.empty:
+        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic")
+        st.session_state.base_propia = ed
+        st.download_button("💾 Descargar BASE_PROPIA.csv", ed.to_csv(index=False).encode("utf-8"), "BASE_PROPIA.csv", "text/csv", use_container_width=True)
