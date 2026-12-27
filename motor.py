@@ -118,7 +118,8 @@ def _normalizar_busqueda(texto, cod_liga=None):
         if largo in q:
             return corto
     return q
-    def obtener_colores_camiseta(equipo, es_local=True):
+
+def obtener_colores_camiseta(equipo, es_local=True):
     e = _limpiar_txt(equipo)
     if any(k in e for k in ["arsenal", "liverpool", "man united", "bayern", "benfica", "nottingham", "charlton", "barnsley", "aberdeen", "galatasaray", "braga", "ajax", "standard", "river"]):
         return ("#DA291C", "#FFFFFF")
@@ -135,6 +136,7 @@ def _normalizar_busqueda(texto, cod_liga=None):
     if any(k in e for k in ["juventus", "newcastle", "notts", "st mirren", "besiktas"]):
         return ("#111827", "#FFFFFF")
     return ("#2563EB", "#FFFFFF") if es_local else ("#DC2626", "#FFFFFF")
+
 @st.cache_data(ttl=21600, show_spinner=False)
 def cargar_csv_historico(cod):
     dfs = []
@@ -216,6 +218,7 @@ def _buscar_en_competencia(df, cod, info, q_raw, q_alias):
         eq = mapa_limpio[cercanos[0]]
         return [(eq, cod, info["nombre"], info["perf"], df)]
     return []
+
 def buscar_equipo_global(db, consulta, cod_liga=None):
     q_raw = _limpiar_txt(consulta)
     if not q_raw:
@@ -229,7 +232,7 @@ def buscar_equipo_global(db, consulta, cod_liga=None):
             return {"ambiguo": True, "candidatos": cands}
         return None
 
-orden_cods = [c for c in PRIORIDAD_LIGAS if c in db] + [c for c in db if c not in PRIORIDAD_LIGAS]
+    orden_cods = [c for c in PRIORIDAD_LIGAS if c in db] + [c for c in db if c not in PRIORIDAD_LIGAS]
     exactos = []
     for cod in orden_cods:
         q_alias = _normalizar_busqueda(q_raw, cod)
@@ -262,6 +265,7 @@ orden_cods = [c for c in PRIORIDAD_LIGAS if c in db] + [c for c in db if c not i
     if len(unicos) > 1:
         return {"ambiguo": True, "candidatos": unicos}
     return None
+
 def _coincide_equipo_espn(nombre_csv, nombre_espn):
     a = _limpiar_txt(nombre_csv)
     b = _limpiar_txt(nombre_espn)
@@ -499,4 +503,3 @@ def simulacion_montecarlo(lam_l, lam_v, cor_tot, vol_cor, um_c, n_sims=10000):
         "mc_btts_no": 100.0 - mc_btts,
         "mc_o05_1t": float(np.mean((gl_1t + gv_1t) >= 1)) * 100.0
     }
-
