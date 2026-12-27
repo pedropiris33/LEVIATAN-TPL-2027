@@ -553,24 +553,8 @@ with tabs[0]:
                 eq_l, eq_v = web_res["local"], web_res["visita"]
                 xi_info = buscar_contexto_espn(web_res["slug"], eq_l, eq_v)
                 gfl, gcl, gfv, gcv = web_res["gfl"], web_res["gcl"], web_res["gfv"], web_res["gcv"]
-                sl_w = {
-                    "gf": gfl, "gc": gcl, "goles_1t": [], "rf": [11]*len(gfl), "rc": [11]*len(gfl),
-                    "sf": [4.0]*len(gfl), "sc": [4.0]*len(gfl), "cf": [4.8]*len(gfl), "cc": [4.8]*len(gfl),
-                    "tf": [2.1]*len(gfl), "goles_tot": [a+b for a,b in zip(gfl,gcl)],
-                    "btts_hist": [1 if(a>0 and b>0) else 0 for a,b in zip(gfl,gcl)],
-                    "cor_tot": [9.6]*len(gfl), "rem_tot": [22.0]*len(gfl), "sot_tot": [8.0]*len(gfl),
-                    "tar_tot": [4.2]*len(gfl), "pts": [3 if a>b else(1 if a==b else 0) for a,b in zip(gfl,gcl)],
-                    "no_pierde": [1 if a>=b else 0 for a,b in zip(gfl,gcl)]
-                }
-                sv_w = {
-                    "gf": gfv, "gc": gcv, "goles_1t": [], "rf": [11]*len(gfv), "rc": [11]*len(gfv),
-                    "sf": [4.0]*len(gfv), "sc": [4.0]*len(gfv), "cf": [4.8]*len(gfv), "cc": [4.8]*len(gfv),
-                    "tf": [2.1]*len(gfv), "goles_tot": [a+b for a,b in zip(gfv,gcv)],
-                    "btts_hist": [1 if(a>0 and b>0) else 0 for a,b in zip(gfv,gcv)],
-                    "cor_tot": [9.6]*len(gfv), "rem_tot": [22.0]*len(gfv), "sot_tot": [8.0]*len(gfv),
-                    "tar_tot": [4.2]*len(gfv), "pts": [3 if a>b else(1 if a==b else 0) for a,b in zip(gfv,gcv)],
-                    "no_pierde": [1 if a>=b else 0 for a,b in zip(gfv,gcv)]
-                }
+                sl_w = {"gf": gfl, "gc": gcl, "goles_1t": [], "rf": [11]*len(gfl), "rc": [11]*len(gfl), "sf": [4.0]*len(gfl), "sc": [4.0]*len(gfl), "cf": [4.8]*len(gfl), "cc": [4.8]*len(gfl), "tf": [2.1]*len(gfl), "goles_tot": [a+b for a,b in zip(gfl,gcl)], "btts_hist": [1 if(a>0 and b>0) else 0 for a,b in zip(gfl,gcl)], "cor_tot": [9.6]*len(gfl), "rem_tot": [22.0]*len(gfl), "sot_tot": [8.0]*len(gfl), "tar_tot": [4.2]*len(gfl), "pts": [3 if a>b else(1 if a==b else 0) for a,b in zip(gfl,gcl)], "no_pierde": [1 if a>=b else 0 for a,b in zip(gfl,gcl)]}
+                sv_w = {"gf": gfv, "gc": gcv, "goles_1t": [], "rf": [11]*len(gfv), "rc": [11]*len(gfv), "sf": [4.0]*len(gfv), "sc": [4.0]*len(gfv), "cf": [4.8]*len(gfv), "cc": [4.8]*len(gfv), "tf": [2.1]*len(gfv), "goles_tot": [a+b for a,b in zip(gfv,gcv)], "btts_hist": [1 if(a>0 and b>0) else 0 for a,b in zip(gfv,gcv)], "cor_tot": [9.6]*len(gfv), "rem_tot": [22.0]*len(gfv), "sot_tot": [8.0]*len(gfv), "tar_tot": [4.2]*len(gfv), "pts": [3 if a>b else(1 if a==b else 0) for a,b in zip(gfv,gcv)], "no_pierde": [1 if a>=b else 0 for a,b in zip(gfv,gcv)]}
                 out = analizar_partido(eq_l, eq_v, sl_w, sv_w, "B", st.session_state.base_propia, xi_info, False, (None, 0), pen_m)
                 st.session_state.ultimo_scan = {"local": eq_l, "visita": eq_v, "liga": f"WEB:{web_res['slug']}", "nom_liga": f"Respaldo Web ESPN ({web_res['slug']})", "out": out, "xi": xi_info}
             else:
@@ -631,15 +615,14 @@ with tabs[1]:
     gcv = c2.number_input("GC Visita", 0.0, 5.0, 1.1)
     corv = c2.number_input("Corners Tot Visita", 2.0, 18.0, 9.5)
     if st.button("⚡ CALCULAR MANUAL", use_container_width=True):
-        sl_m = {"gf":[gfl]*6,"gc":[gcl]*6,"goles_1t":[],"rf":[12]*6,"rc":[10]*6,"sf":[4.5]*6,"sc":[3.8]*6,"cf":[5]*6,"cc":[4]*6,"tf":[2]*6,"goles_tot":[gfl+gcl]*6,"btts_hist":[1 if (gfl>=1 and gcl>=1) else 0]*6,"cor_tot":[corl]*6,"rem_tot":[22]*6,"sot_tot":[8]*6,"tar_tot":[4]*6,"pts":[2]*6,"no_pierde":[1]*6}
-        sv_m = {"gf":[gfv]*6,"gc":[gcv]*6,"goles_1t":[],"rf":[11]*6,"rc":[11]*6,"sf":[4.0]*6,"sc":[4.2]*6,"cf":[4]*6,"cc":[5]*6,"tf":[2]*6,"goles_tot":[gfv+gcv]*6,"btts_hist
         sl_m = {"gf": [gfl]*6, "gc": [gcl]*6, "goles_1t": [], "rf": [12]*6, "rc": [10]*6, "sf": [4.5]*6, "sc": [3.8]*6, "cf": [5]*6, "cc": [4]*6, "tf": [2]*6, "goles_tot": [gfl+gcl]*6, "btts_hist": [1 if (gfl>=1 and gcl>=1) else 0]*6, "cor_tot": [corl]*6, "rem_tot": [22]*6, "sot_tot": [8]*6, "tar_tot": [4]*6, "pts": [2]*6, "no_pierde": [1]*6}
         sv_m = {"gf": [gfv]*6, "gc": [gcv]*6, "goles_1t": [], "rf": [11]*6, "rc": [11]*6, "sf": [4.0]*6, "sc": [4.2]*6, "cf": [4]*6, "cc": [5]*6, "tf": [2]*6, "goles_tot": [gfv+gcv]*6, "btts_hist": [1 if (gfv>=1 and gcv>=1) else 0]*6, "cor_tot": [corv]*6, "rem_tot": [22]*6, "sot_tot": [8]*6, "tar_tot": [4]*6, "pts": [1]*6, "no_pierde": [1]*6}
         xi_m = {"arbitro": "Manual", "xi_confirmado": False, "xi_l": [], "xi_v": [], "fecha_partido": datetime.datetime.now().strftime("%Y-%m-%d")}
         out_m = analizar_partido(m_l, m_v, sl_m, sv_m, m_p, st.session_state.base_propia, xi_m, False)
         for _, tit, sel, prob, det, est, stk in out_m["tarjetas"]:
-            cls = "card-g" if est == "APROBADA" else ("card-y" if est == "RESPONSABILIDAD" else "card-r")
+            cls = "card-g" if est=="APROBADA" else ("card-y" if est=="RESPONSABILIDAD" else "card-r")
             st.markdown(f'<div class="{cls}"><b>{tit} · {est}</b><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">{det}</div></div>', unsafe_allow_html=True)
+
 with tabs[2]:
     auto_auditar_pendientes()
     if st.button("⚡ Verificar Marcadores Ahora", use_container_width=True):
