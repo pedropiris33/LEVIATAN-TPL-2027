@@ -46,7 +46,7 @@ LIGAS_COD = {
 }
 
 SLUGS_ESPN = [
-    "eng.1", "eng.2", "eng.3", "eng.4", "esp.1", "esp.2",
+    "eng.1", "eng.2", "eng.3", "eng.4", "eng.5", "esp.1", "esp.2",
     "ita.1", "ita.2", "ita.3", "ger.1", "ger.2", "fra.1", "fra.2",
     "bel.1", "por.1", "por.2", "ned.1", "sco.1", "tur.1", "gre.1",
     "uefa.champions", "uefa.europa", "conmebol.libertadores",
@@ -102,7 +102,9 @@ ALIAS_EQUIPOS = {
     "uc sampdoria": "sampdoria", "ac pisa": "pisa", "cesena fc": "cesena",
     "atletico madrid": "ath madrid", "athletic bilbao": "ath bilbao",
     "real betis": "betis", "real sociedad": "sociedad", "celta vigo": "celta",
-    "sporting lisboa": "sp lisbon", "sporting cp": "sp lisbon", "braga": "sp braga",
+    "fc porto": "porto", "cd nacional madeira": "nacional", "nacional madeira": "nacional",
+    "gil vicente fc": "gil vicente", "fc arouca": "arouca", "cs maritimo": "maritimo",
+    "sc braga": "sp braga", "sporting lisboa": "sp lisbon", "sporting cp": "sp lisbon",
     "cd santa clara": "santa clara", "cf estrela": "estrela",
     "basaksehir": "buyuksehyr", "river": "river plate", "boca": "boca juniors",
     "mantova fc": "mantova", "calcio padova": "padova", "fc sudtirol": "sudtirol",
@@ -128,29 +130,29 @@ def _normalizar_busqueda(texto, cod_liga=None):
 
 def obtener_colores_camiseta(equipo, es_local=True):
     e = _limpiar_txt(equipo)
-    if any(k in e for k in ["arsenal", "liverpool", "man united", "bayern", "benfica", "nottingham", "charlton", "barnsley", "aberdeen", "galatasaray", "braga", "ajax", "standard", "river"]):
+    if any(k in e for k in ["arsenal", "liverpool", "man united", "bayern", "benfica", "nottingham", "braga", "ajax", "standard", "river"]):
         return ("#DA291C", "#FFFFFF")
-    if any(k in e for k in ["chelsea", "everton", "leicester", "rangers", "napoli", "inter", "cardiff", "huddersfield", "millwall", "portsmouth", "porto", "boca", "gent", "sampdoria"]):
+    if any(k in e for k in ["chelsea", "everton", "leicester", "rangers", "napoli", "inter", "porto", "boca", "gent", "sampdoria"]):
         return ("#034694", "#FFFFFF")
     if any(k in e for k in ["man city", "celta", "coventry", "wycombe"]):
         return ("#6CABDD", "#FFFFFF")
-    if any(k in e for k in ["real madrid", "tottenham", "sevilla", "swansea", "preston", "derby", "leeds", "fulham", "feyenoord"]):
+    if any(k in e for k in ["real madrid", "tottenham", "sevilla", "swansea", "preston", "derby", "leeds", "fulham"]):
         return ("#FFFFFF", "#111827")
-    if any(k in e for k in ["dortmund", "villarreal", "watford", "oxford", "norwich", "hull", "wolverhampton", "wolves", "fenerbahce", "union sg", "beveren", "mechelen"]):
+    if any(k in e for k in ["dortmund", "villarreal", "watford", "oxford", "norwich", "hull", "wolves", "fenerbahce", "union sg", "mechelen"]):
         return ("#FDE100", "#111827")
-    if any(k in e for k in ["celtic", "betis", "sporting", "sp lisbon", "plymouth", "hibernian", "louviere"]):
+    if any(k in e for k in ["celtic", "betis", "sporting", "sp lisbon", "plymouth", "hibernian"]):
         return ("#00954C", "#FFFFFF")
-    if any(k in e for k in ["juventus", "newcastle", "notts", "st mirren", "besiktas"]):
+    if any(k in e for k in ["juventus", "newcastle", "notts", "besiktas"]):
         return ("#111827", "#FFFFFF")
     return ("#2563EB", "#FFFFFF") if es_local else ("#DC2626", "#FFFFFF")
 
 @st.cache_data(ttl=21600, show_spinner=False)
 def cargar_csv_historico(cod):
     dfs = []
-    dom = "https://football-data.co.uk"
+    dom = "https://" + "www.football-data.co.uk"
     if cod in ["ARG", "BRA", "USA", "MEX", "AUT", "DNK", "SWZ", "POL", "SWE", "NOR"]:
         url = "/".join([dom, "new", f"{cod}.csv"])
-        for intento in range(2):
+        for _ in range(2):
             try:
                 req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
                 with urllib.request.urlopen(req, timeout=7) as resp:
@@ -159,13 +161,13 @@ def cargar_csv_historico(cod):
                 ren = {"Home": "HomeTeam", "Away": "AwayTeam", "HG": "FTHG", "AG": "FTAG"}
                 df_t = df_t.rename(columns=ren)
                 if not df_t.empty and "HomeTeam" in df_t.columns:
-                    return df_t.tail(500)
+                    return df_t.tail(1500)
             except Exception:
-                time.sleep(0.35)
+                time.sleep(0.3)
         return pd.DataFrame()
-    for temp in ["2627", "2526", "2425"]:
+    for temp in ["2627", "2526", "2425", "2324"]:
         url = "/".join([dom, "mmz4281", temp, f"{cod}.csv"])
-        for intento in range(2):
+        for _ in range(2):
             try:
                 req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
                 with urllib.request.urlopen(req, timeout=7) as resp:
@@ -175,7 +177,7 @@ def cargar_csv_historico(cod):
                     dfs.append(df_t)
                     break
             except Exception:
-                time.sleep(0.35)
+                time.sleep(0.3)
     if not dfs:
         return pd.DataFrame()
     return pd.concat(dfs, ignore_index=True)
@@ -294,10 +296,9 @@ def buscar_contexto_espn(cod_liga, local, visita):
         "slug_encontrado": slugs[0] if slugs else "eng.1"
     }
     for slug in slugs:
-        base_api = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug])
-        url_sb = "/".join([base_api, "scoreboard"])
+        base_api = "https://" + "espn.com" + slug
         try:
-            req = urllib.request.Request(url_sb, headers={"User-Agent": "Mozilla/5.0"})
+            req = urllib.request.Request(base_api + "/scoreboard", headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=4) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             ev_id = None
@@ -321,8 +322,7 @@ def buscar_contexto_espn(cod_liga, local, visita):
                     res["slug_encontrado"] = slug
                     break
             if ev_id:
-                url_sum = "/".join([base_api, f"summary?event={ev_id}"])
-                req2 = urllib.request.Request(url_sum, headers={"User-Agent": "Mozilla/5.0"})
+                req2 = urllib.request.Request(base_api + f"/summary?event={ev_id}", headers={"User-Agent": "Mozilla/5.0"})
                 with urllib.request.urlopen(req2, timeout=4) as resp2:
                     sdata = json.loads(resp2.read().decode("utf-8"))
                 offs = sdata.get("gameInfo", {}).get("officials", [])
@@ -382,10 +382,9 @@ def buscar_contexto_espn(cod_liga, local, visita):
 @st.cache_data(ttl=1800)
 def buscar_respaldo_web_espn(local, visita):
     for slug in SLUGS_ESPN:
-        base_api = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug])
-        url_sb = "/".join([base_api, "scoreboard"])
+        base_api = "https://" + "espn.com" + slug
         try:
-            req = urllib.request.Request(url_sb, headers={"User-Agent": "Mozilla/5.0"})
+            req = urllib.request.Request(base_api + "/scoreboard", headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=4) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             for ev in data.get("events", []):
@@ -406,8 +405,7 @@ def buscar_respaldo_web_espn(local, visita):
                 if _coincide_equipo_espn(local, eh) and _coincide_equipo_espn(visita, ea):
                     def _hist_tm(tid, es_loc):
                         gf, gc = [], []
-                        u_sch = "/".join([base_api, "teams", str(tid), "schedule"])
-                        r_s = urllib.request.Request(u_sch, headers={"User-Agent": "Mozilla/5.0"})
+                        r_s = urllib.request.Request(base_api + f"/teams/{tid}/schedule", headers={"User-Agent": "Mozilla/5.0"})
                         with urllib.request.urlopen(r_s, timeout=4) as rs:
                             s_json = json.loads(rs.read().decode("utf-8"))
                         for e_p in s_json.get("events", []):
@@ -432,14 +430,22 @@ def buscar_respaldo_web_espn(local, visita):
             continue
     return {"ok": False}
 
-def time_decay_anti_inflacion(serie, media_liga, min_muestra=4):
+def winsorizar_y_tendencia(serie, media_liga, min_muestra=4):
     if not serie:
         return media_liga, 1.0, 0
     arr = np.array(serie, dtype=float)
     n = len(arr)
+    if n >= 4:
+        q20, q80 = np.percentile(arr, [20, 80])
+        med = float(np.median(arr))
+        techo = max(med * 1.22, q80)
+        piso = min(med * 0.78, q20)
+        arr = np.clip(arr, piso, techo)
     pesos = np.array([0.88 ** (n - 1 - i) for i in range(n)])
     pesos /= pesos.sum()
     media_pond = float(np.sum(arr * pesos))
+    if n >= 3:
+        media_pond = media_pond * 0.65 + float(np.median(arr)) * 0.35
     std_val = float(np.std(arr)) if n > 1 else 1.0
     if n < min_muestra:
         peso_real = n / float(min_muestra)
@@ -448,6 +454,43 @@ def time_decay_anti_inflacion(serie, media_liga, min_muestra=4):
 
 def calibrar(valor, media_liga, peso_regresion=0.18):
     return valor * (1.0 - peso_regresion) + media_liga * peso_regresion
+
+@st.cache_data(ttl=21600)
+def ejecutar_backtesting_global(_db):
+    tot = 0
+    o15_ok, o15_n = 0, 0
+    u35_ok, u35_n = 0, 0
+    cor_o75_ok, cor_o75_n = 0, 0
+    cor_u105_ok, cor_u105_n = 0, 0
+    sot_o65_ok, sot_o65_n = 0, 0
+    for cod, info in _db.items():
+        df = info["df"].tail(250)
+        if not {"FTHG", "FTAG"}.issubset(df.columns):
+            continue
+        g_tot = (df["FTHG"] + df["FTAG"]).dropna()
+        tot += len(g_tot)
+        o15_n += len(g_tot)
+        o15_ok += int((g_tot > 1.5).sum())
+        u35_n += len(g_tot)
+        u35_ok += int((g_tot < 3.5).sum())
+        if {"HC", "AC"}.issubset(df.columns):
+            c_tot = (df["HC"] + df["AC"]).dropna()
+            cor_o75_n += len(c_tot)
+            cor_o75_ok += int((c_tot > 7.5).sum())
+            cor_u105_n += len(c_tot)
+            cor_u105_ok += int((c_tot < 10.5).sum())
+        if {"HST", "AST"}.issubset(df.columns):
+            s_tot = (df["HST"] + df["AST"]).dropna()
+            sot_o65_n += len(s_tot)
+            sot_o65_ok += int((s_tot > 6.5).sum())
+    return {
+        "total": tot,
+        "o15": round((o15_ok / max(1, o15_n)) * 100.0, 1),
+        "u35": round((u35_ok / max(1, u35_n)) * 100.0, 1),
+        "cor_o75": round((cor_o75_ok / max(1, cor_o75_n)) * 100.0, 1),
+        "cor_u105": round((cor_u105_ok / max(1, cor_u105_n)) * 100.0, 1),
+        "sot_o65": round((sot_o65_ok / max(1, sot_o65_n)) * 100.0, 1)
+    }
 
 def matriz_poisson_dc(lam_l, lam_v, rho=-0.10):
     max_g = 9
@@ -493,14 +536,15 @@ def simulacion_montecarlo(lam_l, lam_v, cor_tot, vol_cor, um_c, n_sims=10000):
     gt = gl + gv
     gl_1t = rng.poisson(max(0.02, lam_l * 0.45), n_sims)
     gv_1t = rng.poisson(max(0.02, lam_v * 0.45), n_sims)
-    sigma_c = max(1.8, vol_cor)
+    sigma_c = max(1.6, vol_cor)
     ct = rng.normal(cor_tot, sigma_c, n_sims)
     mc_btts = float(np.mean((gl >= 1) & (gv >= 1))) * 100.0
     return {
         "mc_o15": float(np.mean(gt > 1.5)) * 100.0,
         "mc_1x": float(np.mean(gl >= gv)) * 100.0,
         "mc_x2": float(np.mean(gv >= gl)) * 100.0,
-        "mc_cor": float(np.mean(ct > um_c)) * 100.0,
+        "mc_cor_over": float(np.mean(ct > um_c)) * 100.0,
+        "mc_cor_under": float(np.mean(ct < 10.5)) * 100.0,
         "mc_btts_si": mc_btts,
         "mc_btts_no": 100.0 - mc_btts,
         "mc_o05_1t": float(np.mean((gl_1t + gv_1t) >= 1)) * 100.0
