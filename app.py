@@ -29,14 +29,19 @@ def _limpiar_local(s):
 
 def enviar_telegram(texto):
     try:
-        tk = st.secrets.get("TELEGRAM_TOKEN", "")
-        cid = st.secrets.get("TELEGRAM_CHAT_ID", "")
+        tk = st.secrets.get("TELEGRAM_TOKEN", "").strip()
+        cid = st.secrets.get("TELEGRAM_CHAT_ID", "").strip()
         if not tk or not cid:
             return
-         = "/".join(["https://telegram.org", f"bot{tk}", "sendMessage"])
-        def cargar_base_github():
+        u = "https://" + "api.telegram.org/bot" + tk + "/sendMessage"
+        payload = json.dumps({"chat_id": str(cid), "text": texto}).encode("utf-8")
+        req = urllib.request.Request(u, data=payload, headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=5)
+    except Exception:
+        pass
+
+def cargar_base_github():
     repo = st.secrets.get("GITHUB_REPO", "pedropiris33/LEVIATAN-TPL-2027").strip()
-    tk = st.secrets.get("GITHUB_TOKEN", "").strip()
     for rama in ["main", "master"]:
         u_raw = "https://" + "githubusercontent.com" + repo + "/" + rama + "/BASE_PROPIA.csv"
         try:
@@ -58,30 +63,13 @@ def guardar_base_github(df, sha_actual=""):
     if not tk:
         return False
     url = "https://" + "github.com" + repo + "/contents/BASE_PROPIA.csv"
-    headers = {"User-Agent": "Mozilla/5.0", "Authorization": f"Bearer {tk}", "Accept": "application/vnd.github+json", "Content-Type": "application/json"}
+    headers = {"User-Agent": "Mozilla/5.0", "Authorization": "Bearer " + tk, "Accept": "application/vnd.github+json", "Content-Type": "application/json"}
     try:
         r_get = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(r_get, timeout=6) as resp_g:
             sha_actual = json.loads(resp_g.read().decode("utf-8")).get("sha", "")
     except Exception:
         sha_actual = ""
-    csv_txt = df[COLS_BP].to_csv(index=False)
-    b64 = base64.b64encode(csv_txt.encode("utf-8")).decode("ascii")
-    body = {"message": "Auto-update BASE_PROPIA.csv", "content": b64}
-    if sha_actual:
-        body["sha"] = sha_actual
-    try:
-        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="PUT")
-        with urllib.request.urlopen(req, timeout=6) as resp:
-            res = json.loads(resp.read().decode("utf-8"))
-        st.session_state.gh_sha = res.get("content", {}).get("sha", sha_actual)
-        return True
-    except Exception:
-        return False
-    url = "/".join(["https://github.com", "repos", repo, "contents", "BASE_PROPIA.csv"])
-    headers = {"User-Agent": "Mozilla/5.0", "Authorization": f"token {tk}", "Content-Type": "application/json"}
-    if not sha_actual:
-        _, sha_actual = cargar_base_github()
     csv_txt = df[COLS_BP].to_csv(index=False)
     b64 = base64.b64encode(csv_txt.encode("utf-8")).decode("ascii")
     body = {"message": "Auto-update BASE_PROPIA.csv", "content": b64}
@@ -461,7 +449,7 @@ def auto_auditar_pendientes():
     slugs_rev = ["eng.1", "eng.2", "esp.1", "ita.1", "ita.2", "ita.3", "ger.1", "fra.1", "bel.1", "por.1", "por.2", "ned.1", "uefa.champions", "afc.champions", "sau.1", "egy.1", "arg.1", "bra.1"]
     eventos_fin = []
     for slug in slugs_rev:
-        u = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug, "scoreboard"])
+        u = "https://" + "espn.com" + slug + "/scoreboard"
         try:
             req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=3) as resp:
@@ -491,7 +479,7 @@ def auto_auditar_pendientes():
             if (loc_q in eh or eh in loc_q) and (vis_q in ea or ea in vis_q):
                 cor_tot, sot_tot = 0, 0
                 try:
-                    us = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug, f"summary?event={ev_id}"])
+                    us = "https://" + "espn.com" + slug + "/summary?event=" + str(ev_id)
                     rs = urllib.request.Request(us, headers={"User-Agent": "Mozilla/5.0"})
                     with urllib.request.urlopen(rs, timeout=3) as r2:
                         sd = json.loads(r2.read().decode("utf-8"))
