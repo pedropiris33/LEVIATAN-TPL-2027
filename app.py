@@ -5,6 +5,8 @@ import math
 import datetime
 import urllib.request
 import json
+import base64
+import io
 import unicodedata
 import importlib
 import motor
@@ -12,68 +14,75 @@ import motor
 importlib.reload(motor)
 from motor import (
     LIGAS_COD, PERFILES, cargar_todas_las_ligas,
-    buscar_equipo_global, time_decay_anti_inflacion,
-    calibrar, matriz_poisson_dc, simulacion_montecarlo,
+    buscar_equipo_global, buscar_contexto_espn,
+    buscar_respaldo_web_espn, calcular_h2h_btts,
+    time_decay_anti_inflacion, calibrar,
+    matriz_poisson_dc, simulacion_montecarlo,
     obtener_colores_camiseta
 )
+
+COLS_BP = ["Fecha", "Liga", "Partido", "Seleccion", "Contexto_XI", "Marcador_FT", "Corners_Real", "SOT_Real", "Detalle_Patas", "Estado_Final"]
 
 def _limpiar_local(s):
     s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode("ascii")
     return " ".join(s.lower().strip().split())
 
-def calcular_h2h_btts(df, local, visita):
-    if hasattr(motor, "calcular_h2h_btts"):
-        return motor.calcular_h2h_btts(df, local, visita)
-    if df is None or df.empty or "HomeTeam" not in df.columns:
-        return None, 0
-    sub = df[((df["HomeTeam"] == local) & (df["AwayTeam"] == visita)) | ((df["HomeTeam"] == visita) & (df["AwayTeam"] == local))].tail(6)
-    if sub.empty:
-        return None, 0
-    gh, ga = sub["FTHG"].dropna().tolist(), sub["FTAG"].dropna().tolist()
-    n = min(len(gh), len(ga))
-    if n == 0:
-        return None, 0
-    return round((sum(1 for i in range(n) if gh[i] > 0 and ga[i] > 0) / float(n)) * 100.0, 1), n
+def enviar_telegram(texto):
+    try:
+        tk = st.secrets.get("TELEGRAM_TOKEN", "")
+        cid = st.secrets.get("TELEGRAM_CHAT_ID", "")
+        if not tk or not cid:
+            return
+        u = f"https://telegram.org{tk}/sendMessage"
+        payload = json.dumps({"chat_id": str(cid), "text": texto}).encode("utf-8")
+        req = urllib.request.Request(u, data=payload, headers={"Content-Type": "application/json"})
+        urllib.request.urlopen(req, timeout=5)
+    except Exception:
+        pass
 
-def buscar_contexto_espn(cod_liga, local, visita):
-    if hasattr(motor, "buscar_contexto_espn"):
-        return motor.buscar_contexto_espn(cod_liga, local, visita)
-    res = {"arbitro": "Pendiente", "xi_confirmado": False, "xi_l": [], "xi_v": [], "bajas_l": [], "bajas_v": [], "penal_of_l": 1.0, "penal_def_l": 1.0, "penal_of_v": 1.0, "penal_def_v": 1.0, "fecha_partido": datetime.datetime.now().strftime("%Y-%m-%d")}
-    if hasattr(motor, "buscar_xi_arbitro_espn"):
-        viejo = motor.buscar_xi_arbitro_espn(cod_liga, local, visita)
-        res["arbitro"] = viejo.get("arbitro", "Pendiente")
-        res["fecha_partido"] = viejo.get("fecha_partido", res["fecha_partido"])
-        res["xi_l"] = [(x[0], x[1], "") for x in viejo.get("xi_l", [])]
-        res["xi_v"] = [(x[0], x[1], "") for x in viejo.get("xi_v", [])]
-        res["xi_confirmado"] = len(res["xi_l"]) >= 11
-    return res
+def cargar_base_github():
+    repo = st.secrets.get("GITHUB_REPO", "pedropiris33/LEVIATAN-TPL-2027")
+    tk = st.secrets.get("GITHUB_TOKEN", "")
+    url = f"https://github.com{repo}/contents/BASE_PROPIA.csv"
+    headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/vnd.github.v3+json"}
+    if tk:
+        headers["Authorization"] = f"Bearer {tk}"
+    try:
+        req = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        sha = data.get("sha", "")
+        raw = base64.b64decode(data.get("content", "")).decode("utf-8", errors="ignore")
+        df = pd.read_csv(io.StringIO(raw))
+        for c in COLS_BP:
+            if c not in df.columns:
+                df[c] = "-"
+        return df[COLS_BP], sha
+    except Exception:
+        return pd.DataFrame(columns=COLS_BP), ""
 
-def buscar_respaldo_web_espn(local, visita):
-    if hasattr(motor, "buscar_respaldo_web_espn"):
-        return motor.buscar_respaldo_web_espn(local, visita)
-    slugs = ["eng.1", "eng.2", "esp.1", "ita.1", "ita.2", "ita.3", "ger.1", "fra.1", "bel.1", "por.1", "por.2", "ned.1", "uefa.champions", "afc.champions", "sau.1", "egy.1", "arg.1", "bra.1"]
-    for slug in slugs:
-        u_sb = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug, "scoreboard"])
-        try:
-            req = urllib.request.Request(u_sb, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=4) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-            for ev in data.get("events", []):
-                comps = ev.get("competitions", [{}])[0].get("competitors", [])
-                if len(comps) < 2:
-                    continue
-                eh, ea = "", ""
-                for c in comps:
-                    to = c.get("team", {})
-                    if c.get("homeAway") == "home":
-                        eh = to.get("displayName", "")
-                    elif c.get("homeAway") == "away":
-                        ea = to.get("displayName", "")
-                if (_limpiar_local(local) in _limpiar_local(eh) or _limpiar_local(eh) in _limpiar_local(local)) and (_limpiar_local(visita) in _limpiar_local(ea) or _limpiar_local(ea) in _limpiar_local(visita)):
-                    return {"ok": True, "slug": slug, "local": eh, "visita": ea, "gfl": [1.3]*5, "gcl": [1.1]*5, "gfv": [1.2]*5, "gcv": [1.2]*5}
-        except Exception:
-            continue
-    return {"ok": False}
+def guardar_base_github(df, sha_actual=""):
+    repo = st.secrets.get("GITHUB_REPO", "pedropiris33/LEVIATAN-TPL-2027")
+    tk = st.secrets.get("GITHUB_TOKEN", "")
+    if not tk:
+        return False
+    url = f"https://github.com{repo}/contents/BASE_PROPIA.csv"
+    headers = {"User-Agent": "Mozilla/5.0", "Authorization": f"Bearer {tk}", "Content-Type": "application/json"}
+    if not sha_actual:
+        _, sha_actual = cargar_base_github()
+    csv_txt = df[COLS_BP].to_csv(index=False)
+    b64 = base64.b64encode(csv_txt.encode("utf-8")).decode("ascii")
+    body = {"message": "Auto-update BASE_PROPIA.csv", "content": b64}
+    if sha_actual:
+        body["sha"] = sha_actual
+    try:
+        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="PUT")
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            res = json.loads(resp.read().decode("utf-8"))
+        st.session_state.gh_sha = res.get("content", {}).get("sha", sha_actual)
+        return True
+    except Exception:
+        return False
 
 st.set_page_config(page_title="LEVIATAN AI 2027", page_icon="🐺", layout="centered")
 
@@ -86,10 +95,10 @@ button[kind="secondary"], button[kind="primary"] { background-color: #131C2E !im
 div[data-baseweb="tab-list"] button { color: #94A3B8 !important; font-weight: 700 !important; font-size: 14px !important; }
 div[data-baseweb="tab-list"] button[aria-selected="true"] { color: #38BDF8 !important; border-bottom-color: #38BDF8 !important; }
 .dash-hdr { background: #111A2C; border: 1px solid #1E2D4A; border-radius: 14px; padding: 16px; margin-bottom: 12px; }
-.kpi-box { background: #111A2C; border: 1px solid #1E2D4A; border-radius: 12px; padding: 12px; text-align: left; }
-.kpi-lbl { font-size: 11px; color: #94A3B8 !important; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; }
-.kpi-val { font-size: 22px; color: #F8FAFC !important; font-weight: 900; margin-top: 2px; }
-.kpi-sub { font-size: 11px; color: #64748B !important; margin-top: 2px; }
+.kpi-box { background: #111A2C; border: 1px solid #1E2D4A; border-radius: 12px; padding: 10px; text-align: left; }
+.kpi-lbl { font-size: 10px; color: #94A3B8 !important; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; }
+.kpi-val { font-size: 20px; color: #F8FAFC !important; font-weight: 900; margin-top: 2px; }
+.kpi-sub { font-size: 10px; color: #64748B !important; margin-top: 2px; }
 .card-g { background: #0E231D; border: 1px solid #10B981; border-left: 5px solid #10B981; border-radius: 12px; padding: 14px; margin-bottom: 10px; }
 .card-y { background: #261D0D; border: 1px solid #F59E0B; border-left: 5px solid #F59E0B; border-radius: 12px; padding: 14px; margin-bottom: 10px; }
 .card-r { background: #261014; border: 1px solid #EF4444; border-left: 5px solid #EF4444; border-radius: 12px; padding: 14px; margin-bottom: 10px; }
@@ -103,23 +112,37 @@ div[data-baseweb="tab-list"] button[aria-selected="true"] { color: #38BDF8 !impo
 </style>
 """, unsafe_allow_html=True)
 
-COLS_BP = ["Fecha", "Liga", "Partido", "Seleccion", "Contexto_XI", "Marcador", "Estado"]
-if "base_propia" not in st.session_state:
-    st.session_state.base_propia = pd.DataFrame(columns=COLS_BP)
-
-def calcular_pesos_ia(df_bp):
-    w = {"goles": 1.0, "corners": 1.0, "doble": 1.0, "remates": 1.0, "tarjetas": 1.0}
-    if df_bp.empty or "Estado" not in df_bp.columns:
+if "base_propia" not in st.session_state or st.session_state.base_propia.empty:
+    df_init, sha_init = cargar_base_github()
+    st.session_state.base_propia = df_init
+    st.session_state.gh_sha = sha_init
+def calcular_aprendizaje_ia(df_bp):
+    w = {"goles": 1.0, "corners": 1.0, "doble": 1.0, "remates": 1.0, "tarjetas": 1.0, "alerta_flojos": []}
+    if df_bp.empty or "Estado_Final" not in df_bp.columns:
         return w
-    cerr = df_bp[df_bp["Estado"].isin(["VERDE", "ROJO"])]
+    cerr = df_bp[df_bp["Estado_Final"].isin(["VERDE", "ROJO"])]
     if cerr.empty:
         return w
-    for k, pat in [("goles", "Goles|Under|BTTS|1T"), ("corners", "Esquina|Corner"), ("doble", "1X|X2|Gana"), ("remates", "Remate|SOT"), ("tarjetas", "Tarjeta")]:
+    for k, pat, nom in [
+        ("goles", "OVER 1.5|UNDER|BTTS|1T", "Goles/BTTS"),
+        ("corners", "CORNER|ESQUINA", "Tiros de Esquina"),
+        ("doble", "1X|X2|GANA", "Resultado/Doble"),
+        ("remates", "REMATE|SOT", "Remates/SOT"),
+        ("tarjetas", "TARJETA", "Tarjetas")
+    ]:
         sub = cerr[cerr["Seleccion"].str.contains(pat, case=False, na=False)]
         if len(sub) >= 2:
-            acc = (sub["Estado"] == "VERDE").mean()
-            w[k] = round(max(0.88, min(1.08, 0.90 + acc * 0.18)), 3)
+            acc = (sub["Estado_Final"] == "VERDE").mean()
+            w[k] = round(max(0.86, min(1.06, 0.88 + acc * 0.18)), 3)
+            if acc < 0.75:
+                w["alerta_flojos"].append(f"{nom} ({acc*100:.0f}% acierto)")
+    if "Detalle_Patas" in cerr.columns:
+        fallos_cor = cerr["Detalle_Patas"].str.contains("Corners:FALLO", case=False, na=False).sum()
+        if fallos_cor >= 2:
+            w["corners"] = min(w["corners"], 0.91)
+            w["alerta_flojos"].append(f"Corners penalizados ({fallos_cor} fallos previos)")
     return w
+
 def calcular_jugadores_detallados(local, visita, xi_data, lam_l, lam_v, sf_l, sf_v):
     xi_l = xi_data.get("xi_l", [])
     xi_v = xi_data.get("xi_v", [])
@@ -226,7 +249,7 @@ def extraer_series_equipo(df, equipo, es_local, perf):
     }
 def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, es_interliga=False, h2h_info=(None, 0), pen_man=(1.0, 1.0, 1.0, 1.0)):
     p = PERFILES[perf]
-    w = calcular_pesos_ia(df_bp)
+    w = calcular_aprendizaje_ia(df_bp)
     gf_l, _, nl = time_decay_anti_inflacion(sl["gf"], p["g"]*0.55)
     gc_l, _, _ = time_decay_anti_inflacion(sl["gc"], p["g"]*0.45)
     gf_v, _, nv = time_decay_anti_inflacion(sv["gf"], p["g"]*0.45)
@@ -242,10 +265,6 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, es_interliga=F
     lam_l = calibrar((gf_l * p_ofl * 0.58 + gc_v_adj * 0.42), p["g"]*0.55)
     lam_v = calibrar((gf_v * p_ofv * 0.58 + gc_l_adj * 0.42), p["g"]*0.45)
     poi = matriz_poisson_dc(lam_l, lam_v)
-    p00_1t = math.exp(-(lam_l * 0.45 + lam_v * 0.45)) * 100.0
-    po05_1t = poi.get("po05_1t", 100.0 - p00_1t)
-    btts_si_dc = poi.get("btts_si", max(5.0, (1.0 - math.exp(-lam_l)) * (1.0 - math.exp(-lam_v)) * 100.0))
-    btts_no_dc = poi.get("btts_no", 100.0 - btts_si_dc)
 
     cor_l, std_cl, _ = time_decay_anti_inflacion(sl["cor_tot"], p["c"])
     cor_v, std_cv, _ = time_decay_anti_inflacion(sv["cor_tot"], p["c"])
@@ -295,9 +314,6 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, es_interliga=F
     um_t = max(2.5, math.floor(tar_tot * 0.72) + 0.5)
 
     mc = simulacion_montecarlo(lam_l, lam_v, cor_tot, vol_cor, um_c)
-    mc_btts_si = mc.get("mc_btts_si", btts_si_dc)
-    mc_btts_no = mc.get("mc_btts_no", btts_no_dc)
-    mc_o05_1t = mc.get("mc_o05_1t", po05_1t)
 
     def rep(arr, um):
         return (sum(1 for x in arr if x > um) / len(arr) * 100.0) if arr else 75.0
@@ -324,9 +340,9 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, es_interliga=F
     p_o15 = min(96.0, round((poi["po15"] * 0.45 + mc["mc_o15"] * 0.30 + (rl_o15 + rv_o15) * 0.125) * w["goles"], 1))
     p_o05 = min(98.0, round((poi["po05"] * 0.65 + (rl_o05 + rv_o05) * 0.175) * w["goles"], 1))
     p_u35 = min(95.0, round(((100.0 - max(0, (lam_l + lam_v - 1.8) * 14)) * 0.55 + (rl_u35 + rv_u35) * 0.225) * w["goles"], 1))
-    p_1t = min(94.0, round((po05_1t * 0.45 + mc_o05_1t * 0.30 + (rl_1t + rv_1t) * 0.125) * w["goles"], 1))
-    p_btts_si = min(94.0, round((btts_si_dc * 0.45 + mc_btts_si * 0.30 + (rl_btts + rv_btts) * 0.125) * w["goles"], 1))
-    p_btts_no = min(95.0, round((btts_no_dc * 0.45 + mc_btts_no * 0.30 + (rl_btts_no + rv_btts_no) * 0.125) * w["goles"], 1))
+    p_1t = min(94.0, round((poi["po05_1t"] * 0.45 + mc["mc_o05_1t"] * 0.30 + (rl_1t + rv_1t) * 0.125) * w["goles"], 1))
+    p_btts_si = min(94.0, round((poi["btts_si"] * 0.45 + mc["mc_btts_si"] * 0.30 + (rl_btts + rv_btts) * 0.125) * w["goles"], 1))
+    p_btts_no = min(95.0, round((poi["btts_no"] * 0.45 + mc["mc_btts_no"] * 0.30 + (rl_btts_no + rv_btts_no) * 0.125) * w["goles"], 1))
     p_cor = min(96.0, round((mc["mc_cor"] * 0.50 + (rl_c + rv_c) * 0.25) * w["corners"], 1))
     p_rem = min(97.0, round(((rl_r + rv_r) * 0.50) * w["remates"], 1))
     p_sot = min(96.0, round(((rl_s + rv_s) * 0.50) * w["remates"], 1))
@@ -334,17 +350,21 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, es_interliga=F
     p_1x = min(95.0, round((poi["p1x"] * 0.50 + mc["mc_1x"] * 0.30 + rl_1x * 0.20) * w["doble"], 1))
     p_x2 = min(94.0, round((poi["px2"] * 0.50 + mc["mc_x2"] * 0.30 + rv_x2 * 0.20) * w["doble"], 1))
 
+    es_desconocido = (perf == "C") or es_interliga or (nl < 6) or (nv < 6)
+    um_aprob = 83.0 if es_desconocido else 80.0
+    um_ind = 78.0 if es_desconocido else 74.0
+
     tarjetas = []
     ambas_permeables = (gc_l_adj >= 1.20) and (gc_v_adj >= 1.20)
     punteria_ok = (conv_l >= 0.27 or conv_v >= 0.27)
     bloque_defensivo = ((gc_l_adj <= 1.15 and gk_l >= 0.72) or (gc_v_adj <= 1.15 and gk_v >= 0.72)) and ((lam_l + lam_v) <= 2.35)
 
-    if ambas_permeables and punteria_ok and sot_tot >= 8.0 and p_o15 >= 78.0 and rl_o15 >= 78.0 and rv_o15 >= 78.0:
-        tarjetas.append((0, "GOLES PARTIDO", "OVER 1.5 GOLES", p_o15, f"Def. permeables ({gc_l_adj:.1f}/{gc_v_adj:.1f}) · Ind: {rl_o15:.0f}%/{rv_o15:.0f}%", "APROBADA", "Stake 3%"))
-    elif bloque_defensivo and p_u35 >= 78.0 and rl_u35 >= 73.0 and rv_u35 >= 73.0:
-        tarjetas.append((0, "GOLES PARTIDO", "UNDER 3.5 GOLES", p_u35, f"Bloque defensivo (GC {gc_l_adj:.1f}/{gc_v_adj:.1f} · GK {gk_l*100:.0f}%/{gk_v*100:.0f}%)", "APROBADA", "Stake 3%"))
+    if (perf != "C") and ambas_permeables and punteria_ok and sot_tot >= 8.0 and p_o15 >= um_aprob and rl_o15 >= um_ind and rv_o15 >= um_ind:
+        tarjetas.append((0, "GOLES PARTIDO", "OVER 1.5 GOLES", p_o15, f"Umbral {um_aprob:.0f}% OK · Ind: {rl_o15:.0f}%/{rv_o15:.0f}%", "APROBADA", "Stake 3%"))
+    elif bloque_defensivo and p_u35 >= um_aprob and rl_u35 >= um_ind and rv_u35 >= um_ind:
+        tarjetas.append((0, "GOLES PARTIDO", "UNDER 3.5 GOLES", p_u35, f"Bloque defensivo (GC {gc_l_adj:.1f}/{gc_v_adj:.1f} · Umbral {um_aprob:.0f}%)", "APROBADA", "Stake 3%"))
     elif poi["p00"] < 11.0 and punteria_ok and p_o05 >= 88.0:
-        tarjetas.append((1, "GOLES PARTIDO", "OVER 0.5 GOLES (Colchon)", p_o05, f"Riesgo 0-0: {poi['p00']:.1f}% · O1.5 bloqueado anti 1-0", "RESPONSABILIDAD", "Stake 1.5%"))
+        tarjetas.append((1, "GOLES PARTIDO", "OVER 0.5 + UNDER 4.5 (Colchon)", p_o05, f"Riesgo 0-0: {poi['p00']:.1f}% · Anti 1-0 Serie B/Perfil C", "RESPONSABILIDAD", "Stake 1.5%"))
     else:
         tarjetas.append((2, "GOLES PARTIDO", "NO TOCAR GOLES (Alerta 0-0/1-0)", max(p_o15, p_u35), f"Riesgo 0-0: {poi['p00']:.1f}% · Punteria ({conv_l*100:.0f}%/{conv_v*100:.0f}%)", "BLOQUEADA", "Stake 0%"))
 
@@ -354,81 +374,82 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, es_interliga=F
     btts_7_filtros = (lam_l >= 1.15) and (lam_v >= 1.15) and (gc_l_adj >= 1.15) and (gc_v_adj >= 1.15) and (sf_l >= 3.5) and (sf_v >= 3.5) and (gk_l <= 0.76) and (gk_v <= 0.76) and (rl_btts >= 65.0) and (rv_btts >= 65.0) and h2h_ok and golpes_ult4
     btts_no_ok = ((lam_l <= 0.85 or conv_l < 0.25) and (gc_v_adj <= 1.05 and gk_v >= 0.74)) or ((lam_v <= 0.85 or conv_v < 0.25) and (gc_l_adj <= 1.05 and gk_l >= 0.74))
     h2h_tag = f"H2H:{h2h_pct:.0f}%({h2h_n}j)" if h2h_pct is not None else "H2H:Sin previos"
-    if btts_7_filtros and p_btts_si >= 78.0:
-        tarjetas.append((0, "AMBOS MARCAN (BTTS)", "BTTS — SI", p_btts_si, f"7/7 Filtros OK · {h2h_tag} · Ult4:{ult4_l:.0f}%/{ult4_v:.0f}%", "APROBADA", "Stake 3%"))
-    elif btts_7_filtros and p_btts_si >= 73.0:
+    if btts_7_filtros and p_btts_si >= um_aprob:
+        tarjetas.append((0, "AMBOS MARCAN (BTTS)", "BTTS — SI", p_btts_si, f"7/7 Filtros OK (>={um_aprob:.0f}%) · {h2h_tag} · Ult4:{ult4_l:.0f}%/{ult4_v:.0f}%", "APROBADA", "Stake 3%"))
+    elif btts_7_filtros and p_btts_si >= (um_aprob - 5.0):
         tarjetas.append((1, "AMBOS MARCAN (BTTS)", "BTTS — SI", p_btts_si, f"7/7 Filtros OK · {h2h_tag} · Ult4:{ult4_l:.0f}%/{ult4_v:.0f}%", "RESPONSABILIDAD", "Stake 1.5%"))
-    elif btts_no_ok and p_btts_no >= 78.0 and rl_btts_no >= 73.0 and rv_btts_no >= 73.0:
-        tarjetas.append((0, "AMBOS MARCAN (BTTS)", "BTTS — NO", p_btts_no, f"Bloque/Asimetria · {h2h_tag} · Hist NO:{rl_btts_no:.0f}%/{rv_btts_no:.0f}%", "APROBADA", "Stake 3%"))
-    elif btts_no_ok and p_btts_no >= 73.0:
+    elif btts_no_ok and p_btts_no >= um_aprob and rl_btts_no >= um_ind and rv_btts_no >= um_ind:
+        tarjetas.append((0, "AMBOS MARCAN (BTTS)", "BTTS — NO", p_btts_no, f"Bloque/Asimetria (>={um_aprob:.0f}%) · {h2h_tag}", "APROBADA", "Stake 3%"))
+    elif btts_no_ok and p_btts_no >= (um_aprob - 5.0):
         tarjetas.append((1, "AMBOS MARCAN (BTTS)", "BTTS — NO", p_btts_no, f"Bloque/Asimetria · {h2h_tag}", "RESPONSABILIDAD", "Stake 1.5%"))
     else:
         tarjetas.append((2, "AMBOS MARCAN (BTTS)", "NO TOCAR BTTS", max(p_btts_si, p_btts_no), f"SI:{p_btts_si:.0f}% / NO:{p_btts_no:.0f}% · {h2h_tag} · Sin 7/7", "BLOQUEADA", "Stake 0%"))
 
-    ok_1t = (p_1t >= 78.0) and (rl_1t >= 75.0) and (rv_1t >= 75.0) and ((lam_l + lam_v) >= 2.55) and (sot_tot >= 8.5)
+    ok_1t = (p_1t >= um_aprob) and (rl_1t >= um_ind) and (rv_1t >= um_ind) and ((lam_l + lam_v) >= 2.55) and (sot_tot >= 8.5)
     if ok_1t:
-        tarjetas.append((0, "PRIMER TIEMPO (1T)", "OVER 0.5 GOLES 1T", p_1t, f"Arranque rapido · Ind 1T: {rl_1t:.0f}%/{rv_1t:.0f}% · xG:{lam_l+lam_v:.2f}", "APROBADA", "Stake 2%"))
-    elif p_1t >= 73.0 and rl_1t >= 70.0 and rv_1t >= 70.0:
+        tarjetas.append((0, "PRIMER TIEMPO (1T)", "OVER 0.5 GOLES 1T", p_1t, f"Arranque rapido (>={um_aprob:.0f}%) · Ind 1T: {rl_1t:.0f}%/{rv_1t:.0f}%", "APROBADA", "Stake 2%"))
+    elif p_1t >= (um_aprob - 5.0) and rl_1t >= 70.0 and rv_1t >= 70.0:
         tarjetas.append((1, "PRIMER TIEMPO (1T)", "OVER 0.5 GOLES 1T", p_1t, f"Ind 1T: {rl_1t:.0f}%/{rv_1t:.0f}% · xG:{lam_l+lam_v:.2f}", "RESPONSABILIDAD", "Stake 1%"))
     else:
         tarjetas.append((2, "PRIMER TIEMPO (1T)", "NO TOCAR GOLES 1T", p_1t, f"Ritmo inicial bajo · Ind 1T: {rl_1t:.0f}%/{rv_1t:.0f}%", "BLOQUEADA", "Stake 0%"))
     if brecha >= 0:
-        ok_1x = (not es_interliga) and (p_1x >= 80.0) and (brecha >= 16.0) and (ipa_l > ipa_v + 0.7) and (gc_l_adj <= 1.25) and (rl_1x >= 73.0)
+        ok_1x = (not es_interliga) and (p_1x >= um_aprob) and (brecha >= 16.0) and (ipa_l > ipa_v + 0.7) and (gc_l_adj <= 1.25) and (rl_1x >= um_ind)
         cj_1x = round(100.0 / max(1.0, p_1x), 2)
         cj_1 = round(100.0 / max(1.0, poi["p1"]), 2)
         if ok_1x:
             tarjetas.append((0, "DOBLE OPORTUNIDAD / GANADOR", f"1X {local} (Linea Justa >= {round(cj_1x*1.04,2)})", p_1x, f"Gana {local} Justa >= {round(cj_1*1.05,2)} ({poi['p1']:.0f}%) · Brecha:{brecha:+.0f}", "APROBADA", "Stake 3%"))
-        elif (not es_interliga) and p_1x >= 75.0 and brecha >= 12.0 and gc_l_adj <= 1.35:
+        elif (not es_interliga) and p_1x >= (um_aprob - 5.0) and brecha >= 12.0 and gc_l_adj <= 1.35:
             tarjetas.append((1, "DOBLE OPORTUNIDAD / GANADOR", f"1X {local} (Linea Justa >= {round(cj_1x*1.04,2)})", p_1x, f"1:{poi['p1']:.0f}% X:{poi['px']:.0f}% 2:{poi['p2']:.0f}% · Brecha:{brecha:+.0f}", "RESPONSABILIDAD", "Stake 1.5%"))
         else:
             tarjetas.append((2, "DOBLE OPORTUNIDAD / GANADOR", f"1X {local}", p_1x, f"1:{poi['p1']:.0f}% X:{poi['px']:.0f}% 2:{poi['p2']:.0f}% · Trampa/Interliga Bloq.", "BLOQUEADA", "Stake 0%"))
     else:
-        ok_x2 = (not es_interliga) and (p_x2 >= 80.0) and (brecha <= -16.0) and (ipa_v > ipa_l + 0.6) and (gc_v_adj <= 1.25) and (rv_x2 >= 73.0)
+        ok_x2 = (not es_interliga) and (p_x2 >= um_aprob) and (brecha <= -16.0) and (ipa_v > ipa_l + 0.6) and (gc_v_adj <= 1.25) and (rv_x2 >= um_ind)
         cj_x2 = round(100.0 / max(1.0, p_x2), 2)
         cj_2 = round(100.0 / max(1.0, poi["p2"]), 2)
         if ok_x2:
             tarjetas.append((0, "DOBLE OPORTUNIDAD / GANADOR", f"X2 {visita} (Linea Justa >= {round(cj_x2*1.04,2)})", p_x2, f"Gana {visita} Justa >= {round(cj_2*1.05,2)} ({poi['p2']:.0f}%) · Visita Oculta +EV", "APROBADA", "Stake 3%"))
-        elif (not es_interliga) and p_x2 >= 75.0 and brecha <= -12.0 and gc_v_adj <= 1.35:
+        elif (not es_interliga) and p_x2 >= (um_aprob - 5.0) and brecha <= -12.0 and gc_v_adj <= 1.35:
             tarjetas.append((1, "DOBLE OPORTUNIDAD / GANADOR", f"X2 {visita} (Linea Justa >= {round(cj_x2*1.04,2)})", p_x2, f"1:{poi['p1']:.0f}% X:{poi['px']:.0f}% 2:{poi['p2']:.0f}% · Brecha:{brecha:+.0f}", "RESPONSABILIDAD", "Stake 1.5%"))
         else:
             tarjetas.append((2, "DOBLE OPORTUNIDAD / GANADOR", f"X2 {visita}", p_x2, f"1:{poi['p1']:.0f}% X:{poi['px']:.0f}% 2:{poi['p2']:.0f}% · Trampa/Interliga Bloq.", "BLOQUEADA", "Stake 0%"))
 
-    st_c = "APROBADA" if (p_cor >= 78.0 and rl_c >= 73.0 and rv_c >= 73.0) else ("RESPONSABILIDAD" if p_cor >= 73.0 else "BLOQUEADA")
-    tarjetas.append((0 if st_c=="APROBADA" else (1 if st_c=="RESPONSABILIDAD" else 2), "TIROS DE ESQUINA", f"OVER {um_c} CORNERS", p_cor, f"Proy: {cor_tot:.1f} · Ind: {rl_c:.0f}%/{rv_c:.0f}%", st_c, "Stake 3%" if st_c=="APROBADA" else ("Stake 1.5%" if st_c=="RESPONSABILIDAD" else "Stake 0%")))
+    st_c = "APROBADA" if (p_cor >= 83.0 and rl_c >= 80.0 and rv_c >= 80.0) else ("RESPONSABILIDAD" if p_cor >= 76.0 else "BLOQUEADA")
+    tarjetas.append((0 if st_c=="APROBADA" else (1 if st_c=="RESPONSABILIDAD" else 2), "TIROS DE ESQUINA", f"OVER {um_c} CORNERS", p_cor, f"Proy: {cor_tot:.1f} · Ind: {rl_c:.0f}%/{rv_c:.0f}% (Filtro >=83%)", st_c, "Stake 2.5%" if st_c=="APROBADA" else ("Stake 1%" if st_c=="RESPONSABILIDAD" else "Stake 0%")))
 
-    st_r = "APROBADA" if (p_rem >= 78.0 and rl_r >= 73.0 and rv_r >= 73.0) else ("RESPONSABILIDAD" if p_rem >= 73.0 else "BLOQUEADA")
+    st_r = "APROBADA" if (p_rem >= um_aprob and rl_r >= um_ind and rv_r >= um_ind) else ("RESPONSABILIDAD" if p_rem >= (um_aprob - 5.0) else "BLOQUEADA")
     tarjetas.append((0 if st_r=="APROBADA" else (1 if st_r=="RESPONSABILIDAD" else 2), "REMATES TOTALES", f"OVER {um_r} REMATES", p_rem, f"Proy: {rem_tot:.1f} · Ind: {rl_r:.0f}%/{rv_r:.0f}%", st_r, "Stake 2%" if st_r=="APROBADA" else ("Stake 1%" if st_r=="RESPONSABILIDAD" else "Stake 0%")))
 
-    st_s = "APROBADA" if (p_sot >= 78.0 and rl_s >= 73.0 and rv_s >= 73.0) else ("RESPONSABILIDAD" if p_sot >= 73.0 else "BLOQUEADA")
+    st_s = "APROBADA" if (p_sot >= um_aprob and rl_s >= um_ind and rv_s >= um_ind) else ("RESPONSABILIDAD" if p_sot >= (um_aprob - 5.0) else "BLOQUEADA")
     tarjetas.append((0 if st_s=="APROBADA" else (1 if st_s=="RESPONSABILIDAD" else 2), "TIROS AL ARCO (SOT)", f"OVER {um_s} SOT", p_sot, f"Proy: {sot_tot:.1f} · Ind: {rl_s:.0f}%/{rv_s:.0f}%", st_s, "Stake 2%" if st_s=="APROBADA" else ("Stake 1%" if st_s=="RESPONSABILIDAD" else "Stake 0%")))
 
-    st_t = "RESPONSABILIDAD" if (p_tar >= 74.0 and rl_t >= 70.0 and rv_t >= 70.0) else "BLOQUEADA"
+    st_t = "RESPONSABILIDAD" if (p_tar >= 75.0 and rl_t >= 70.0 and rv_t >= 70.0) else "BLOQUEADA"
     tarjetas.append((1 if st_t=="RESPONSABILIDAD" else 2, "TARJETAS TOTALES", f"OVER {um_t} TARJETAS", p_tar, f"Proy: {tar_tot:.1f} · Arb: {xi_data.get('arbitro','Pendiente')}", st_t, "Stake 1%" if st_t=="RESPONSABILIDAD" else "Stake 0%"))
 
     tarjetas.sort(key=lambda x: (x[0], -x[3]))
     top_jug = calcular_jugadores_detallados(local, visita, xi_data, lam_l, lam_v, sf_l, sf_v)
     verdes_txt = [f"{t[2]} ({t[3]:.0f}%)" for t in tarjetas if t[5] == "APROBADA"]
+    flojos_str = " | ".join(w["alerta_flojos"]) if w["alerta_flojos"] else "Sin desviaciones criticas"
     narrativa = [
-        f"1. CONTEXTO Y PLANILLA: Regimen {regimen} · Muestra {nl}/{nv}j · XI Oficial: {'✅ Confirmado' if xi_data.get('xi_confirmado') else '⏳ Pendiente'} · Arbitro: {xi_data.get('arbitro','Pendiente')}.",
-        f"2. AUDITORIA DEFENSIVA (ANTI 0-0/1-0): GC ajustado {gc_l_adj:.2f} vs {gc_v_adj:.2f} · Arqueros GK {gk_l*100:.0f}% vs {gk_v*100:.0f}% · Conversion {conv_l*100:.0f}% vs {conv_v*100:.0f}% · Riesgo 0-0: {poi['p00']:.1f}%.",
-        f"3. RADAR BTTS (7 FILTROS): SI {p_btts_si:.0f}% / NO {p_btts_no:.0f}% · {h2h_tag} · Ultimos 4 juegos: {ult4_l:.0f}%/{ult4_v:.0f}%.",
-        f"4. PRIMER TIEMPO (1T): Probabilidad Over 0.5 1T: {p_1t:.0f}% (Historial 1T: {rl_1t:.0f}%/{rv_1t:.0f}%).",
-        f"5. VOLUMEN Y PELIGRO (IPA): IPA {ipa_l} vs {ipa_v} · Proy. Corners: {cor_tot:.1f} · Remates: {rem_tot:.1f} · SOT: {sot_tot:.1f}.",
-        f"6. VEREDICTO EJECUTIVO: {'🟢 ' + ' + '.join(verdes_txt) if verdes_txt else '⚠️ Sin selecciones verdes 3% — operar solo bajo responsabilidad o pasar partido.'}"
+        f"1. CONTEXTO Y UMBRAL: Regimen {regimen} · Umbral Aprobacion: {um_aprob:.0f}% · Muestra {nl}/{nv}j · XI: {'✅ Confirmado' if xi_data.get('xi_confirmado') else '⏳ Pendiente'} · Arbitro: {xi_data.get('arbitro','Pendiente')}.",
+        f"2. AUDITORIA DEFENSIVA: GC ajustado {gc_l_adj:.2f} vs {gc_v_adj:.2f} · Arqueros GK {gk_l*100:.0f}% vs {gk_v*100:.0f}% · Riesgo 0-0: {poi['p00']:.1f}%.",
+        f"3. RADAR BTTS (7 FILTROS): SI {p_btts_si:.0f}% / NO {p_btts_no:.0f}% · {h2h_tag} · Ult4: {ult4_l:.0f}%/{ult4_v:.0f}%.",
+        f"4. PRIMER TIEMPO (1T): Probabilidad Over 0.5 1T: {p_1t:.0f}% (Hist 1T: {rl_1t:.0f}%/{rv_1t:.0f}%).",
+        f"5. MEMORIA IA (AUTO-CORRECCION): {flojos_str}.",
+        f"6. VEREDICTO EJECUTIVO: {'🟢 ' + ' + '.join(verdes_txt) if verdes_txt else '⚠️ Sin selecciones verdes — operar solo bajo responsabilidad o pasar partido.'}"
     ]
     return {"regimen": regimen, "gc_l": gc_l_adj, "gc_v": gc_v_adj, "gk_l": gk_l, "gk_v": gk_v, "ipa_l": ipa_l, "ipa_v": ipa_v, "muestra": f"{nl}/{nv}j", "tarjetas": tarjetas, "top_jug": top_jug, "narrativa": narrativa}
 
 def auto_auditar_pendientes():
     df_a = st.session_state.base_propia
-    if df_a.empty or "Estado" not in df_a.columns:
+    if df_a.empty or "Estado_Final" not in df_a.columns:
         return
-    pend = df_a[df_a["Estado"] == "PENDIENTE"]
+    pend = df_a[df_a["Estado_Final"] == "PENDIENTE"]
     if pend.empty:
         return
     slugs_rev = ["eng.1", "eng.2", "esp.1", "ita.1", "ita.2", "ita.3", "ger.1", "fra.1", "bel.1", "por.1", "por.2", "ned.1", "uefa.champions", "afc.champions", "sau.1", "egy.1", "arg.1", "bra.1"]
     eventos_fin = []
     for slug in slugs_rev:
-        u = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug, "scoreboard"])
+        u = f"https://espn.com{slug}/scoreboard"
         try:
             req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=3) as resp:
@@ -444,65 +465,102 @@ def auto_auditar_pendientes():
                             eh, gh = tn, sc_v
                         else:
                             ea, ga = tn, sc_v
-                    eventos_fin.append((eh, ea, gh, ga))
+                    eventos_fin.append((slug, ev.get("id"), eh, ea, gh, ga))
         except Exception:
             continue
-    if not eventos_fin:
-        return
+    hubo_cambios = False
     for idx, row in pend.iterrows():
         part_l = _limpiar_local(str(row["Partido"]))
         partes = part_l.split(" vs ")
         if len(partes) != 2:
             continue
         loc_q, vis_q = partes[0].strip(), partes[1].strip()
-        for eh, ea, gh, ga in eventos_fin:
+        for slug, ev_id, eh, ea, gh, ga in eventos_fin:
             if (loc_q in eh or eh in loc_q) and (vis_q in ea or ea in vis_q):
-                st.session_state.base_propia.at[idx, "Marcador"] = f"{gh}-{ga}"
+                cor_tot, sot_tot = 0, 0
+                try:
+                    us = f"https://espn.com{slug}/summary?event={ev_id}"
+                    rs = urllib.request.Request(us, headers={"User-Agent": "Mozilla/5.0"})
+                    with urllib.request.urlopen(rs, timeout=3) as r2:
+                        sd = json.loads(r2.read().decode("utf-8"))
+                    for tm in sd.get("boxscore", {}).get("teams", []):
+                        for st_i in tm.get("statistics", []):
+                            nm_s = st_i.get("name", "")
+                            vl_s = int(float(st_i.get("displayValue", 0)))
+                            if nm_s == "wonCorners":
+                                cor_tot += vl_s
+                            elif nm_s == "shotsOnTarget":
+                                sot_tot += vl_s
+                except Exception:
+                    pass
+                st.session_state.base_propia.at[idx, "Marcador_FT"] = f"{gh}-{ga}"
+                st.session_state.base_propia.at[idx, "Corners_Real"] = str(cor_tot) if cor_tot > 0 else "-"
+                st.session_state.base_propia.at[idx, "SOT_Real"] = str(sot_tot) if sot_tot > 0 else "-"
                 sel = str(row["Seleccion"]).upper()
                 tot_g = gh + ga
                 ok = True
-                if "OVER 1.5" in sel and tot_g <= 1:
-                    ok = False
-                if "OVER 2.5" in sel and tot_g <= 2:
-                    ok = False
-                if "UNDER 3.5" in sel and tot_g >= 4:
-                    ok = False
-                if "BTTS — SI" in sel and not (gh >= 1 and ga >= 1):
-                    ok = False
-                if "BTTS — NO" in sel and (gh >= 1 and ga >= 1):
-                    ok = False
-                if sel.startswith("1X") and gh < ga:
-                    ok = False
-                if sel.startswith("X2") and ga < gh:
-                    ok = False
-                if "SIN VERDES" in sel:
-                    st.session_state.base_propia.at[idx, "Estado"] = "AUDITADO"
-                else:
-                    st.session_state.base_propia.at[idx, "Estado"] = "VERDE" if ok else "ROJO"
+                det_p = []
+                if "OVER 1.5" in sel:
+                    c_ok = tot_g >= 2
+                    ok = ok and c_ok
+                    det_p.append(f"O1.5:{'OK' if c_ok else 'FALLO'}")
+                if "UNDER 3.5" in sel:
+                    c_ok = tot_g <= 3
+                    ok = ok and c_ok
+                    det_p.append(f"U3.5:{'OK' if c_ok else 'FALLO'}")
+                if "BTTS — SI" in sel:
+                    c_ok = (gh >= 1 and ga >= 1)
+                    ok = ok and c_ok
+                    det_p.append(f"BTTS:{'OK' if c_ok else 'FALLO'}")
+                if "BTTS — NO" in sel:
+                    c_ok = not (gh >= 1 and ga >= 1)
+                    ok = ok and c_ok
+                    det_p.append(f"BTTS_NO:{'OK' if c_ok else 'FALLO'}")
+                if sel.startswith("1X"):
+                    c_ok = gh >= ga
+                    ok = ok and c_ok
+                    det_p.append(f"1X:{'OK' if c_ok else 'FALLO'}")
+                if sel.startswith("X2"):
+                    c_ok = ga >= gh
+                    ok = ok and c_ok
+                    det_p.append(f"X2:{'OK' if c_ok else 'FALLO'}")
+                est_f = "AUDITADO" if "SIN VERDES" in sel else ("VERDE" if ok else "ROJO")
+                st.session_state.base_propia.at[idx, "Detalle_Patas"] = " | ".join(det_p) if det_p else "Boxscore OK"
+                st.session_state.base_propia.at[idx, "Estado_Final"] = est_f
+                hubo_cambios = True
+                enviar_telegram(f"🐺 LEVIATAN AI 2027 · Auditoria Cerrada\n⚽ {row['Partido']} ({gh}-{ga})\n📊 Corners: {cor_tot} | SOT: {sot_tot}\n📌 Estado: {est_f} ({st.session_state.base_propia.at[idx, 'Detalle_Patas']})")
                 break
+    if hubo_cambios:
+        guardar_base_github(st.session_state.base_propia, st.session_state.get("gh_sha", ""))
 
 db_ligas = cargar_todas_las_ligas()
 tot_partidos_db = sum(len(v["df"]) for v in db_ligas.values())
 df_bp = st.session_state.base_propia
-n_reg = len(df_bp)
-cerr_bp = df_bp[df_bp["Estado"].isin(["VERDE", "ROJO"])] if not df_bp.empty else pd.DataFrame()
-n_pend = int((df_bp["Estado"] == "PENDIENTE").sum()) if not df_bp.empty else 0
-acc_txt = f"{(cerr_bp['Estado'] == 'VERDE').mean()*100:.0f}%" if not cerr_bp.empty else "—"
+n_analizados = len(df_bp)
+n_verdes = int((df_bp["Estado_Final"] == "VERDE").sum()) if not df_bp.empty else 0
+n_rojos = int((df_bp["Estado_Final"] == "ROJO").sum()) if not df_bp.empty else 0
+n_auditados = n_verdes + n_rojos
+acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 
 c_h1, c_h2 = st.columns([4, 1])
 with c_h1:
-    st.markdown('<div class="dash-hdr"><div style="font-size:11px;color:#38BDF8;font-weight:800;letter-spacing:1px;">SISTEMA ESTADISTICO · FUTBOL MASCULINO</div><div style="font-size:22px;font-weight:900;color:#F8FAFC;margin-top:2px;">🐺 LEVIATAN AI 2027 · Centro de Operaciones</div><div style="font-size:12px;color:#94A3B8;margin-top:4px;">Motor Hibrido CSV + ESPN Live · Auto-Auditoria · BTTS 7-Filtros</div></div>', unsafe_allow_html=True)
+    st.markdown('<div class="dash-hdr"><div style="font-size:11px;color:#38BDF8;font-weight:800;letter-spacing:1px;">SISTEMA AUTONOMO · MEMORIA PERMANENTE GITHUB</div><div style="font-size:22px;font-weight:900;color:#F8FAFC;margin-top:2px;">🐺 LEVIATAN AI 2027 · V5</div><div style="font-size:12px;color:#94A3B8;margin-top:4px;">Umbral 80%/83% · Auto-Correccion · Telegram Live</div></div>', unsafe_allow_html=True)
 with c_h2:
     if st.button("🔄 Sync"):
         auto_auditar_pendientes()
+        df_r, sha_r = cargar_base_github()
+        if not df_r.empty:
+            st.session_state.base_propia = df_r
+            st.session_state.gh_sha = sha_r
         st.cache_data.clear()
         st.rerun()
 
-k1, k2, k3, k4 = st.columns(4)
-k1.markdown(f'<div class="kpi-box"><div class="kpi-lbl">REGISTROS</div><div class="kpi-val">{n_reg}</div><div class="kpi-sub">Auditados</div></div>', unsafe_allow_html=True)
-k2.markdown(f'<div class="kpi-box"><div class="kpi-lbl">ACIERTOS</div><div class="kpi-val">{acc_txt}</div><div class="kpi-sub">Verde / Rojo</div></div>', unsafe_allow_html=True)
-k3.markdown(f'<div class="kpi-box"><div class="kpi-lbl">PENDIENTES</div><div class="kpi-val">{n_pend}</div><div class="kpi-sub">En juego</div></div>', unsafe_allow_html=True)
-k4.markdown(f'<div class="kpi-box"><div class="kpi-lbl">BASE HISTORICA</div><div class="kpi-val">{tot_partidos_db:,}</div><div class="kpi-sub">{len(db_ligas)} CSV + Web</div></div>', unsafe_allow_html=True)
+k1, k2, k3, k4, k5 = st.columns(5)
+k1.markdown(f'<div class="kpi-box"><div class="kpi-lbl">ANALIZADOS</div><div class="kpi-val">{n_analizados}</div><div class="kpi-sub">Total</div></div>', unsafe_allow_html=True)
+k2.markdown(f'<div class="kpi-box"><div class="kpi-lbl">AUDITADOS</div><div class="kpi-val">{n_auditados}</div><div class="kpi-sub">Cerrados</div></div>', unsafe_allow_html=True)
+k3.markdown(f'<div class="kpi-box"><div class="kpi-lbl">ACIERTOS</div><div class="kpi-val" style="color:#10B981 !important;">{n_verdes}</div><div class="kpi-sub">Verdes</div></div>', unsafe_allow_html=True)
+k4.markdown(f'<div class="kpi-box"><div class="kpi-lbl">ERRORES</div><div class="kpi-val" style="color:#EF4444 !important;">{n_rojos}</div><div class="kpi-sub">Rojos</div></div>', unsafe_allow_html=True)
+k5.markdown(f'<div class="kpi-box"><div class="kpi-lbl">EFECTIVIDAD</div><div class="kpi-val" style="color:#38BDF8 !important;">{acc_txt}</div><div class="kpi-sub">{tot_partidos_db:,} DB</div></div>', unsafe_allow_html=True)
 
 tabs = st.tabs(["📊 Calcular Partido", "🛠️ Manual", "🗂️ Auditoria & Base"])
 
@@ -535,7 +593,7 @@ with tabs[0]:
         idx_v = st.selectbox("Visita ambigua — elegi el equipo exacto:", range(len(cands_v)), format_func=lambda i: f"{cands_v[i][0]} ({cands_v[i][2]})")
         res_v = cands_v[idx_v]
 
-    if st.button("🚀 ESCANEAR Y AUDITAR PARTIDO", use_container_width=True):
+    if st.button("🚀 ESCANEAR Y GUARDAR EN BASE PERMANENTE", use_container_width=True):
         pen_m = (0.88 if b_of_l else 1.0, 1.12 if b_df_l else 1.0, 0.88 if b_of_v else 1.0, 1.12 if b_df_v else 1.0)
         if res_l and res_v and not isinstance(res_l, dict) and not isinstance(res_v, dict):
             eq_l, cod_l, nom_l, perf_l, df_l = res_l
@@ -555,7 +613,7 @@ with tabs[0]:
                 gfl, gcl, gfv, gcv = web_res["gfl"], web_res["gcl"], web_res["gfv"], web_res["gcv"]
                 sl_w = {"gf": gfl, "gc": gcl, "goles_1t": [], "rf": [11]*len(gfl), "rc": [11]*len(gfl), "sf": [4.0]*len(gfl), "sc": [4.0]*len(gfl), "cf": [4.8]*len(gfl), "cc": [4.8]*len(gfl), "tf": [2.1]*len(gfl), "goles_tot": [a+b for a,b in zip(gfl,gcl)], "btts_hist": [1 if(a>0 and b>0) else 0 for a,b in zip(gfl,gcl)], "cor_tot": [9.6]*len(gfl), "rem_tot": [22.0]*len(gfl), "sot_tot": [8.0]*len(gfl), "tar_tot": [4.2]*len(gfl), "pts": [3 if a>b else(1 if a==b else 0) for a,b in zip(gfl,gcl)], "no_pierde": [1 if a>=b else 0 for a,b in zip(gfl,gcl)]}
                 sv_w = {"gf": gfv, "gc": gcv, "goles_1t": [], "rf": [11]*len(gfv), "rc": [11]*len(gfv), "sf": [4.0]*len(gfv), "sc": [4.0]*len(gfv), "cf": [4.8]*len(gfv), "cc": [4.8]*len(gfv), "tf": [2.1]*len(gfv), "goles_tot": [a+b for a,b in zip(gfv,gcv)], "btts_hist": [1 if(a>0 and b>0) else 0 for a,b in zip(gfv,gcv)], "cor_tot": [9.6]*len(gfv), "rem_tot": [22.0]*len(gfv), "sot_tot": [8.0]*len(gfv), "tar_tot": [4.2]*len(gfv), "pts": [3 if a>b else(1 if a==b else 0) for a,b in zip(gfv,gcv)], "no_pierde": [1 if a>=b else 0 for a,b in zip(gfv,gcv)]}
-                out = analizar_partido(eq_l, eq_v, sl_w, sv_w, "B", st.session_state.base_propia, xi_info, False, (None, 0), pen_m)
+                out = analizar_partido(eq_l, eq_v, sl_w, sv_w, "C", st.session_state.base_propia, xi_info, False, (None, 0), pen_m)
                 st.session_state.ultimo_scan = {"local": eq_l, "visita": eq_v, "liga": f"WEB:{web_res['slug']}", "nom_liga": f"Respaldo Web ESPN ({web_res['slug']})", "out": out, "xi": xi_info}
             else:
                 st.markdown('<div class="card-r"><b>⚠️ Partido no encontrado en bases CSV ni en cartelera activa de ESPN. Usa la pestaña 🛠️ Manual.</b></div>', unsafe_allow_html=True)
@@ -571,8 +629,9 @@ with tabs[0]:
                 ya_existe = ((st.session_state.base_propia["Fecha"] == fecha_str) & (st.session_state.base_propia["Partido"] == part_str)).any()
             if not ya_existe:
                 xi_tag = "XI Confirmado" if sc_a["xi"].get("xi_confirmado") else "XI Pendiente"
-                nueva_f = pd.DataFrame([{"Fecha": fecha_str, "Liga": sc_a["liga"], "Partido": part_str, "Seleccion": sel_auto, "Contexto_XI": xi_tag, "Marcador": "-", "Estado": "PENDIENTE"}])
+                nueva_f = pd.DataFrame([{"Fecha": fecha_str, "Liga": sc_a["liga"], "Partido": part_str, "Seleccion": sel_auto, "Contexto_XI": xi_tag, "Marcador_FT": "-", "Corners_Real": "-", "SOT_Real": "-", "Detalle_Patas": "Pendiente", "Estado_Final": "PENDIENTE"}])
                 st.session_state.base_propia = pd.concat([nueva_f, st.session_state.base_propia], ignore_index=True)
+                guardar_base_github(st.session_state.base_propia, st.session_state.get("gh_sha", ""))
 
     if "ultimo_scan" in st.session_state:
         sc = st.session_state.ultimo_scan
@@ -625,15 +684,13 @@ with tabs[1]:
 
 with tabs[2]:
     auto_auditar_pendientes()
-    if st.button("⚡ Verificar Marcadores Ahora", use_container_width=True):
+    c_b1, c_b2 = st.columns(2)
+    if c_b1.button("⚡ Auditar Marcadores + Telegram", use_container_width=True):
         auto_auditar_pendientes()
         st.rerun()
-    up = st.file_uploader("📤 Cargar CSV Historico", type=["csv"])
-    if up is not None:
-        df_up = pd.read_csv(up)
-        if set(COLS_BP).issubset(df_up.columns):
-            st.session_state.base_propia = df_up[COLS_BP].copy()
-            st.markdown('<div class="card-g"><b>✅ CSV cargado.</b></div>', unsafe_allow_html=True)
+    if c_b2.button("☁️ Guardar Cambios en GitHub", use_container_width=True):
+        if guardar_base_github(st.session_state.base_propia, st.session_state.get("gh_sha", "")):
+            st.markdown('<div class="card-g"><b>✅ Base sincronizada en GitHub.</b></div>', unsafe_allow_html=True)
     if not st.session_state.base_propia.empty:
         ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic")
         st.session_state.base_propia = ed
