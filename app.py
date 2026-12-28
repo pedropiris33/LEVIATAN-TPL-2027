@@ -33,7 +33,7 @@ def enviar_telegram(texto):
         cid = st.secrets.get("TELEGRAM_CHAT_ID", "")
         if not tk or not cid:
             return
-        u = f"https://telegram.org{tk}/sendMessage"
+        u = "/".join(["https://telegram.org", f"bot{tk}", "sendMessage"])
         payload = json.dumps({"chat_id": str(cid), "text": texto}).encode("utf-8")
         req = urllib.request.Request(u, data=payload, headers={"Content-Type": "application/json"})
         urllib.request.urlopen(req, timeout=5)
@@ -43,10 +43,10 @@ def enviar_telegram(texto):
 def cargar_base_github():
     repo = st.secrets.get("GITHUB_REPO", "pedropiris33/LEVIATAN-TPL-2027")
     tk = st.secrets.get("GITHUB_TOKEN", "")
-    url = f"https://github.com{repo}/contents/BASE_PROPIA.csv"
+    url = "/".join(["https://github.com", "repos", repo, "contents", "BASE_PROPIA.csv"])
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/vnd.github.v3+json"}
     if tk:
-        headers["Authorization"] = f"Bearer {tk}"
+        headers["Authorization"] = f"token {tk}"
     try:
         req = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(req, timeout=6) as resp:
@@ -59,15 +59,23 @@ def cargar_base_github():
                 df[c] = "-"
         return df[COLS_BP], sha
     except Exception:
-        return pd.DataFrame(columns=COLS_BP), ""
+        try:
+            u_raw = "/".join(["https://githubusercontent.com", repo, "main", "BASE_PROPIA.csv"])
+            df = pd.read_csv(u_raw)
+            for c in COLS_BP:
+                if c not in df.columns:
+                    df[c] = "-"
+            return df[COLS_BP], ""
+        except Exception:
+            return pd.DataFrame(columns=COLS_BP), ""
 
 def guardar_base_github(df, sha_actual=""):
     repo = st.secrets.get("GITHUB_REPO", "pedropiris33/LEVIATAN-TPL-2027")
     tk = st.secrets.get("GITHUB_TOKEN", "")
     if not tk:
         return False
-    url = f"https://github.com{repo}/contents/BASE_PROPIA.csv"
-    headers = {"User-Agent": "Mozilla/5.0", "Authorization": f"Bearer {tk}", "Content-Type": "application/json"}
+    url = "/".join(["https://github.com", "repos", repo, "contents", "BASE_PROPIA.csv"])
+    headers = {"User-Agent": "Mozilla/5.0", "Authorization": f"token {tk}", "Content-Type": "application/json"}
     if not sha_actual:
         _, sha_actual = cargar_base_github()
     csv_txt = df[COLS_BP].to_csv(index=False)
@@ -449,7 +457,7 @@ def auto_auditar_pendientes():
     slugs_rev = ["eng.1", "eng.2", "esp.1", "ita.1", "ita.2", "ita.3", "ger.1", "fra.1", "bel.1", "por.1", "por.2", "ned.1", "uefa.champions", "afc.champions", "sau.1", "egy.1", "arg.1", "bra.1"]
     eventos_fin = []
     for slug in slugs_rev:
-        u = f"https://espn.com{slug}/scoreboard"
+        u = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug, "scoreboard"])
         try:
             req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=3) as resp:
@@ -479,7 +487,7 @@ def auto_auditar_pendientes():
             if (loc_q in eh or eh in loc_q) and (vis_q in ea or ea in vis_q):
                 cor_tot, sot_tot = 0, 0
                 try:
-                    us = f"https://espn.com{slug}/summary?event={ev_id}"
+                    us = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug, f"summary?event={ev_id}"])
                     rs = urllib.request.Request(us, headers={"User-Agent": "Mozilla/5.0"})
                     with urllib.request.urlopen(rs, timeout=3) as r2:
                         sd = json.loads(r2.read().decode("utf-8"))
