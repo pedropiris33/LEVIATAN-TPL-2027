@@ -33,46 +33,50 @@ def enviar_telegram(texto):
         cid = st.secrets.get("TELEGRAM_CHAT_ID", "")
         if not tk or not cid:
             return
-        u = "/".join(["https://telegram.org", f"bot{tk}", "sendMessage"])
-        payload = json.dumps({"chat_id": str(cid), "text": texto}).encode("utf-8")
-        req = urllib.request.Request(u, data=payload, headers={"Content-Type": "application/json"})
-        urllib.request.urlopen(req, timeout=5)
-    except Exception:
-        pass
-
-def cargar_base_github():
-    repo = st.secrets.get("GITHUB_REPO", "pedropiris33/LEVIATAN-TPL-2027")
-    tk = st.secrets.get("GITHUB_TOKEN", "")
-    url = "/".join(["https://github.com", "repos", repo, "contents", "BASE_PROPIA.csv"])
-    headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/vnd.github.v3+json"}
-    if tk:
-        headers["Authorization"] = f"token {tk}"
-    try:
-        req = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(req, timeout=6) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        sha = data.get("sha", "")
-        raw = base64.b64decode(data.get("content", "")).decode("utf-8", errors="ignore")
-        df = pd.read_csv(io.StringIO(raw))
-        for c in COLS_BP:
-            if c not in df.columns:
-                df[c] = "-"
-        return df[COLS_BP], sha
-    except Exception:
+         = "/".join(["https://telegram.org", f"bot{tk}", "sendMessage"])
+        def cargar_base_github():
+    repo = st.secrets.get("GITHUB_REPO", "pedropiris33/LEVIATAN-TPL-2027").strip()
+    tk = st.secrets.get("GITHUB_TOKEN", "").strip()
+    for rama in ["main", "master"]:
+        u_raw = "https://" + "githubusercontent.com" + repo + "/" + rama + "/BASE_PROPIA.csv"
         try:
-            u_raw = "/".join(["https://githubusercontent.com", repo, "main", "BASE_PROPIA.csv"])
-            df = pd.read_csv(u_raw)
+            req = urllib.request.Request(u_raw, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                raw = resp.read().decode("utf-8", errors="ignore")
+            df = pd.read_csv(io.StringIO(raw))
             for c in COLS_BP:
                 if c not in df.columns:
                     df[c] = "-"
             return df[COLS_BP], ""
         except Exception:
-            return pd.DataFrame(columns=COLS_BP), ""
+            continue
+    return pd.DataFrame(columns=COLS_BP), ""
 
 def guardar_base_github(df, sha_actual=""):
-    repo = st.secrets.get("GITHUB_REPO", "pedropiris33/LEVIATAN-TPL-2027")
-    tk = st.secrets.get("GITHUB_TOKEN", "")
+    repo = st.secrets.get("GITHUB_REPO", "pedropiris33/LEVIATAN-TPL-2027").strip()
+    tk = st.secrets.get("GITHUB_TOKEN", "").strip()
     if not tk:
+        return False
+    url = "https://" + "github.com" + repo + "/contents/BASE_PROPIA.csv"
+    headers = {"User-Agent": "Mozilla/5.0", "Authorization": f"Bearer {tk}", "Accept": "application/vnd.github+json", "Content-Type": "application/json"}
+    try:
+        r_get = urllib.request.Request(url, headers=headers)
+        with urllib.request.urlopen(r_get, timeout=6) as resp_g:
+            sha_actual = json.loads(resp_g.read().decode("utf-8")).get("sha", "")
+    except Exception:
+        sha_actual = ""
+    csv_txt = df[COLS_BP].to_csv(index=False)
+    b64 = base64.b64encode(csv_txt.encode("utf-8")).decode("ascii")
+    body = {"message": "Auto-update BASE_PROPIA.csv", "content": b64}
+    if sha_actual:
+        body["sha"] = sha_actual
+    try:
+        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="PUT")
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            res = json.loads(resp.read().decode("utf-8"))
+        st.session_state.gh_sha = res.get("content", {}).get("sha", sha_actual)
+        return True
+    except Exception:
         return False
     url = "/".join(["https://github.com", "repos", repo, "contents", "BASE_PROPIA.csv"])
     headers = {"User-Agent": "Mozilla/5.0", "Authorization": f"token {tk}", "Content-Type": "application/json"}
