@@ -2,10 +2,10 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import math
+import os
 import datetime
 import urllib.request
 import json
-import base64
 import io
 import unicodedata
 import importlib
@@ -22,6 +22,30 @@ from motor import (
 )
 
 COLS_BP = ["Fecha", "Liga", "Partido", "Seleccion", "Contexto_XI", "Marcador_FT", "Corners_Real", "SOT_Real", "Detalle_Patas", "Estado_Final"]
+ARCHIVO_BP = "BASE_PROPIA.csv"
+
+SEMILLA_HOY = """Fecha,Liga,Partido,Seleccion,Contexto_XI,Marcador_FT,Corners_Real,SOT_Real,Detalle_Patas,Estado_Final
+2026-12-27,I2,FC Sudtirol vs Carrarese,UNDER 3.5 GOLES,XI Confirmado,0-0,8,5,U3.5:OK,VERDE
+2026-12-27,I2,US Cremonese vs Ascoli,1X US Cremonese + OVER 6.5 CORNERS,XI Confirmado,1-0,9,6,1X:OK | Corners:OK | U4.5:OK,VERDE
+2026-12-27,ITA3,SS Arezzo vs LR Vicenza,1X SS Arezzo + UNDER 3.5 GOLES + OVER 6.5 CORNERS,XI Confirmado,1-0,8,5,1X:OK | U3.5:OK | Corners:OK,VERDE
+2026-12-27,POR2,AVS Futebol vs FC Porto II,OVER 1.5 GOLES + OVER 7.5 CORNERS,XI Confirmado,2-3,10,9,O1.5:OK | Corners:OK,VERDE
+2026-12-27,ITA3,Virtus Entella vs Benevento,UNDER 3.5 GOLES + OVER 6.5 CORNERS,XI Confirmado,1-0,9,4,U3.5:OK | Corners:OK,VERDE
+2026-12-27,E0,Coventry vs Chelsea,OVER 1.5 GOLES + OVER 6.5 SOT + OVER 6.5 CORNERS,XI Confirmado,1-3,6,11,O1.5:OK | SOT:OK | Corners:FALLO(6),ROJO
+2026-12-27,I2,Mantova vs Padova,1X Mantova + OVER 1.5 GOLES + OVER 6.5 CORNERS,XI Confirmado,1-0,8,5,1X:OK | Corners:OK | O1.5:FALLO(1-0),ROJO
+2026-12-27,I2,Catanzaro vs Empoli,1X Catanzaro + OVER 1.5 GOLES + OVER 6.5 CORNERS,XI Confirmado,0-0,9,4,1X:OK | Corners:OK | O1.5:FALLO(0-0),ROJO
+2026-12-27,P1,CD Santa Clara vs CF Estrela,OVER 1.5 GOLES + UNDER 9.5 CORNERS,XI Confirmado,4-0,7,8,O1.5:OK | U9.5Corners:OK,VERDE
+2026-12-27,AFC,Al-Nassr FC vs Al Wasl SC,OVER 1.5 GOLES + BTTS — SI,XI Confirmado,1-2,9,10,O1.5:OK | BTTS:OK,VERDE
+2026-12-27,I2,Cesena vs AC Pisa 1909,O0.5 + U4.5 + OVER 7.5 CORNERS,XI Confirmado,2-0,9,7,O0.5:OK | U4.5:OK | Corners:OK,VERDE
+2026-12-27,E0,Man United vs Nottingham Forest,OVER 1.5 GOLES + 1X + OVER 6.5 CORNERS + OVER 6.5 SOT,XI Confirmado,2-0,8,9,O1.5:OK | 1X:OK | Corners:OK | SOT:OK,VERDE
+2026-12-27,EGY1,Pyramids FC vs El Zamalek,O0.5 + U4.5 + 1X Pyramids FC,XI Confirmado,1-0,7,5,O0.5:OK | U4.5:OK | 1X:OK,VERDE
+2026-12-27,POR2,FC Felgueiras 1932 vs Academica Coimbra,O0.5 + U4.5 + 1X + OVER 7.5 CORNERS,XI Confirmado,2-1,9,7,O0.5:OK | U4.5:OK | 1X:OK | Corners:OK,VERDE
+2026-12-27,B1,KV Mechelen vs SV Zulte Waregem,O0.5 + U5.5 + OVER 6.5 SOT + OVER 6.5 CORNERS,XI Confirmado,2-1,8,8,O0.5:OK | U5.5:OK | SOT:OK | Corners:OK,VERDE
+2026-12-27,E0,Crystal Palace FC vs Arsenal FC,OVER 1.5 GOLES + X2 Arsenal FC + OVER 6.5 CORNERS + OVER 6.5 SOT,XI Confirmado,0-2,9,8,O1.5:OK | X2:OK | Corners:OK | SOT:OK,VERDE
+2026-12-27,POR2,SC Farense vs Portimonense SC,UNDER 4.5 GOLES + OVER 7.5 CORNERS,XI Confirmado,1-1,9,6,U4.5:OK | Corners:OK,VERDE
+2026-12-27,ALB,KF Egnatia vs FC Dinamo City,GANA FC DINAMO CITY,XI Confirmado,2-3,8,9,Gana2:OK,VERDE
+2026-12-27,B1,KAA Gent vs Royal Antwerp FC,OVER 1.5 GOLES + 1X + OVER 6.5 SOT + OVER 6.5 CORNERS,XI Confirmado,3-0,4,9,O1.5:OK | 1X:OK | SOT:OK | Corners:FALLO(4),ROJO
+2026-12-27,I2,UC Sampdoria vs Hellas Verona,O0.5 + U4.5 + OVER 6.5 CORNERS,XI Confirmado,1-1,8,6,O0.5:OK | U4.5:OK | Corners:OK,VERDE
+"""
 
 def _limpiar_local(s):
     s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode("ascii")
@@ -33,56 +57,33 @@ def enviar_telegram(texto):
         cid = st.secrets.get("TELEGRAM_CHAT_ID", "").strip()
         if not tk or not cid:
             return
-        u = "https://" + "api.telegram.org/bot" + tk + "/sendMessage"
+        u = "https://telegram.org" + tk + "/sendMessage"
         payload = json.dumps({"chat_id": str(cid), "text": texto}).encode("utf-8")
         req = urllib.request.Request(u, data=payload, headers={"Content-Type": "application/json"})
         urllib.request.urlopen(req, timeout=5)
     except Exception:
         pass
 
-def cargar_base_github():
-    repo = st.secrets.get("GITHUB_REPO", "pedropiris33/LEVIATAN-TPL-2027").strip()
-    for rama in ["main", "master"]:
-        u_raw = "https://" + "githubusercontent.com" + repo + "/" + rama + "/BASE_PROPIA.csv"
+def cargar_base_local():
+    if os.path.exists(ARCHIVO_BP):
         try:
-            req = urllib.request.Request(u_raw, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=6) as resp:
-                raw = resp.read().decode("utf-8", errors="ignore")
-            df = pd.read_csv(io.StringIO(raw))
-            for c in COLS_BP:
-                if c not in df.columns:
-                    df[c] = "-"
-            return df[COLS_BP], ""
+            df = pd.read_csv(ARCHIVO_BP)
+            if not df.empty:
+                for c in COLS_BP:
+                    if c not in df.columns:
+                        df[c] = "-"
+                return df[COLS_BP]
         except Exception:
-            continue
-    return pd.DataFrame(columns=COLS_BP), ""
+            pass
+    df_sem = pd.read_csv(io.StringIO(SEMILLA_HOY))
+    df_sem[COLS_BP].to_csv(ARCHIVO_BP, index=False)
+    return df_sem[COLS_BP]
 
-def guardar_base_github(df, sha_actual=""):
-    repo = st.secrets.get("GITHUB_REPO", "pedropiris33/LEVIATAN-TPL-2027").strip()
-    tk = st.secrets.get("GITHUB_TOKEN", "").strip()
-    if not tk:
-        return False
-    url = "https://" + "github.com" + repo + "/contents/BASE_PROPIA.csv"
-    headers = {"User-Agent": "Mozilla/5.0", "Authorization": "Bearer " + tk, "Accept": "application/vnd.github+json", "Content-Type": "application/json"}
+def guardar_base_local(df):
     try:
-        r_get = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(r_get, timeout=6) as resp_g:
-            sha_actual = json.loads(resp_g.read().decode("utf-8")).get("sha", "")
+        df[COLS_BP].to_csv(ARCHIVO_BP, index=False)
     except Exception:
-        sha_actual = ""
-    csv_txt = df[COLS_BP].to_csv(index=False)
-    b64 = base64.b64encode(csv_txt.encode("utf-8")).decode("ascii")
-    body = {"message": "Auto-update BASE_PROPIA.csv", "content": b64}
-    if sha_actual:
-        body["sha"] = sha_actual
-    try:
-        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="PUT")
-        with urllib.request.urlopen(req, timeout=6) as resp:
-            res = json.loads(resp.read().decode("utf-8"))
-        st.session_state.gh_sha = res.get("content", {}).get("sha", sha_actual)
-        return True
-    except Exception:
-        return False
+        pass
 
 st.set_page_config(page_title="LEVIATAN AI 2027", page_icon="🐺", layout="centered")
 
@@ -113,9 +114,7 @@ div[data-baseweb="tab-list"] button[aria-selected="true"] { color: #38BDF8 !impo
 """, unsafe_allow_html=True)
 
 if "base_propia" not in st.session_state or st.session_state.base_propia.empty:
-    df_init, sha_init = cargar_base_github()
-    st.session_state.base_propia = df_init
-    st.session_state.gh_sha = sha_init
+    st.session_state.base_propia = cargar_base_local()
 def calcular_aprendizaje_ia(df_bp):
     w = {"goles": 1.0, "corners": 1.0, "doble": 1.0, "remates": 1.0, "tarjetas": 1.0, "alerta_flojos": []}
     if df_bp.empty or "Estado_Final" not in df_bp.columns:
@@ -449,7 +448,7 @@ def auto_auditar_pendientes():
     slugs_rev = ["eng.1", "eng.2", "esp.1", "ita.1", "ita.2", "ita.3", "ger.1", "fra.1", "bel.1", "por.1", "por.2", "ned.1", "uefa.champions", "afc.champions", "sau.1", "egy.1", "arg.1", "bra.1"]
     eventos_fin = []
     for slug in slugs_rev:
-        u = "https://" + "espn.com" + slug + "/scoreboard"
+        u = "https://espn.com" + slug + "/scoreboard"
         try:
             req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=3) as resp:
@@ -479,7 +478,7 @@ def auto_auditar_pendientes():
             if (loc_q in eh or eh in loc_q) and (vis_q in ea or ea in vis_q):
                 cor_tot, sot_tot = 0, 0
                 try:
-                    us = "https://" + "espn.com" + slug + "/summary?event=" + str(ev_id)
+                    us = "https://espn.com" + slug + "/summary?event=" + str(ev_id)
                     rs = urllib.request.Request(us, headers={"User-Agent": "Mozilla/5.0"})
                     with urllib.request.urlopen(rs, timeout=3) as r2:
                         sd = json.loads(r2.read().decode("utf-8"))
@@ -531,7 +530,7 @@ def auto_auditar_pendientes():
                 enviar_telegram(f"🐺 LEVIATAN AI 2027 · Auditoria Cerrada\n⚽ {row['Partido']} ({gh}-{ga})\n📊 Corners: {cor_tot} | SOT: {sot_tot}\n📌 Estado: {est_f} ({st.session_state.base_propia.at[idx, 'Detalle_Patas']})")
                 break
     if hubo_cambios:
-        guardar_base_github(st.session_state.base_propia, st.session_state.get("gh_sha", ""))
+        guardar_base_local(st.session_state.base_propia)
 
 db_ligas = cargar_todas_las_ligas()
 tot_partidos_db = sum(len(v["df"]) for v in db_ligas.values())
@@ -544,14 +543,10 @@ acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 
 c_h1, c_h2 = st.columns([4, 1])
 with c_h1:
-    st.markdown('<div class="dash-hdr"><div style="font-size:11px;color:#38BDF8;font-weight:800;letter-spacing:1px;">SISTEMA AUTONOMO · MEMORIA PERMANENTE GITHUB</div><div style="font-size:22px;font-weight:900;color:#F8FAFC;margin-top:2px;">🐺 LEVIATAN AI 2027 · V5</div><div style="font-size:12px;color:#94A3B8;margin-top:4px;">Umbral 80%/83% · Auto-Correccion · Telegram Live</div></div>', unsafe_allow_html=True)
+    st.markdown('<div class="dash-hdr"><div style="font-size:11px;color:#38BDF8;font-weight:800;letter-spacing:1px;">SISTEMA AUTONOMO · MEMORIA DE APRENDIZAJE ACTIVA</div><div style="font-size:22px;font-weight:900;color:#F8FAFC;margin-top:2px;">🐺 LEVIATAN AI 2027 · V5</div><div style="font-size:12px;color:#94A3B8;margin-top:4px;">Umbral 80%/83% · Auto-Correccion · Telegram Live</div></div>', unsafe_allow_html=True)
 with c_h2:
     if st.button("🔄 Sync"):
         auto_auditar_pendientes()
-        df_r, sha_r = cargar_base_github()
-        if not df_r.empty:
-            st.session_state.base_propia = df_r
-            st.session_state.gh_sha = sha_r
         st.cache_data.clear()
         st.rerun()
 
@@ -631,7 +626,7 @@ with tabs[0]:
                 xi_tag = "XI Confirmado" if sc_a["xi"].get("xi_confirmado") else "XI Pendiente"
                 nueva_f = pd.DataFrame([{"Fecha": fecha_str, "Liga": sc_a["liga"], "Partido": part_str, "Seleccion": sel_auto, "Contexto_XI": xi_tag, "Marcador_FT": "-", "Corners_Real": "-", "SOT_Real": "-", "Detalle_Patas": "Pendiente", "Estado_Final": "PENDIENTE"}])
                 st.session_state.base_propia = pd.concat([nueva_f, st.session_state.base_propia], ignore_index=True)
-                guardar_base_github(st.session_state.base_propia, st.session_state.get("gh_sha", ""))
+                guardar_base_local(st.session_state.base_propia)
 
     if "ultimo_scan" in st.session_state:
         sc = st.session_state.ultimo_scan
@@ -684,14 +679,18 @@ with tabs[1]:
 
 with tabs[2]:
     auto_auditar_pendientes()
-    c_b1, c_b2 = st.columns(2)
-    if c_b1.button("⚡ Auditar Marcadores + Telegram", use_container_width=True):
+    if st.button("⚡ Auditar Marcadores + Telegram", use_container_width=True):
         auto_auditar_pendientes()
         st.rerun()
-    if c_b2.button("☁️ Guardar Cambios en GitHub", use_container_width=True):
-        if guardar_base_github(st.session_state.base_propia, st.session_state.get("gh_sha", "")):
-            st.markdown('<div class="card-g"><b>✅ Base sincronizada en GitHub.</b></div>', unsafe_allow_html=True)
+    up = st.file_uploader("📤 Cargar CSV Historico", type=["csv"])
+    if up is not None:
+        df_up = pd.read_csv(up)
+        if set(COLS_BP).issubset(df_up.columns):
+            st.session_state.base_propia = df_up[COLS_BP].copy()
+            guardar_base_local(st.session_state.base_propia)
+            st.markdown('<div class="card-g"><b>✅ CSV cargado y guardado.</b></div>', unsafe_allow_html=True)
     if not st.session_state.base_propia.empty:
         ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic")
         st.session_state.base_propia = ed
+        guardar_base_local(ed)
         st.download_button("💾 Descargar BASE_PROPIA.csv", ed.to_csv(index=False).encode("utf-8"), "BASE_PROPIA.csv", "text/csv", use_container_width=True)
