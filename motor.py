@@ -88,15 +88,22 @@ ALIAS_EQUIPOS = {
     "newcastle united": "newcastle", "tottenham hotspur": "tottenham",
     "hull city": "hull", "swansea city": "swansea", "cardiff city": "cardiff",
     "bristol city": "bristol city", "birmingham city": "birmingham",
+    "crystal palace": "crystal palace", "aston villa": "aston villa",
+    "kaa gent": "gent", "royal antwerp": "antwerp", "kv mechelen": "mechelen",
+    "sv zulte waregem": "waregem", "zulte waregem": "waregem",
+    "rsc anderlecht": "anderlecht", "club brugge": "club brugge",
+    "cercle brugge": "cercle brugge", "krc genk": "genk", "fcv dender": "dender",
     "oud-heverlee": "oud-heverlee leuven", "oh leuven": "oud-heverlee leuven",
     "union saint-gilloise": "union sg", "union sg": "union sg", "gilloise": "st. gilloise",
     "waasland-beveren": "waasland-beveren", "beveren": "waasland-beveren",
     "la louviere": "raal la louviere", "louviere": "raal la louviere",
     "standard liege": "standard", "standar": "standard",
     "inter milan": "inter", "ac milan": "milan", "hellas verona": "verona",
+    "uc sampdoria": "sampdoria", "ac pisa": "pisa", "cesena fc": "cesena",
     "atletico madrid": "ath madrid", "athletic bilbao": "ath bilbao",
     "real betis": "betis", "real sociedad": "sociedad", "celta vigo": "celta",
     "sporting lisboa": "sp lisbon", "sporting cp": "sp lisbon", "braga": "sp braga",
+    "cd santa clara": "santa clara", "cf estrela": "estrela",
     "basaksehir": "buyuksehyr", "river": "river plate", "boca": "boca juniors",
     "mantova fc": "mantova", "calcio padova": "padova", "fc sudtirol": "sudtirol",
     "carrarese calcio": "carrarese", "us cremonese": "cremonese", "ascoli calcio": "ascoli"
@@ -123,13 +130,13 @@ def obtener_colores_camiseta(equipo, es_local=True):
     e = _limpiar_txt(equipo)
     if any(k in e for k in ["arsenal", "liverpool", "man united", "bayern", "benfica", "nottingham", "charlton", "barnsley", "aberdeen", "galatasaray", "braga", "ajax", "standard", "river"]):
         return ("#DA291C", "#FFFFFF")
-    if any(k in e for k in ["chelsea", "everton", "leicester", "rangers", "napoli", "inter", "cardiff", "huddersfield", "millwall", "portsmouth", "porto", "boca"]):
+    if any(k in e for k in ["chelsea", "everton", "leicester", "rangers", "napoli", "inter", "cardiff", "huddersfield", "millwall", "portsmouth", "porto", "boca", "gent", "sampdoria"]):
         return ("#034694", "#FFFFFF")
     if any(k in e for k in ["man city", "celta", "coventry", "wycombe"]):
         return ("#6CABDD", "#FFFFFF")
     if any(k in e for k in ["real madrid", "tottenham", "sevilla", "swansea", "preston", "derby", "leeds", "fulham", "feyenoord"]):
         return ("#FFFFFF", "#111827")
-    if any(k in e for k in ["dortmund", "villarreal", "watford", "oxford", "norwich", "hull", "wolverhampton", "wolves", "fenerbahce", "union sg", "beveren"]):
+    if any(k in e for k in ["dortmund", "villarreal", "watford", "oxford", "norwich", "hull", "wolverhampton", "wolves", "fenerbahce", "union sg", "beveren", "mechelen"]):
         return ("#FDE100", "#111827")
     if any(k in e for k in ["celtic", "betis", "sporting", "sp lisbon", "plymouth", "hibernian", "louviere"]):
         return ("#00954C", "#FFFFFF")
@@ -199,11 +206,9 @@ def _buscar_en_competencia(df, cod, info, q_raw, q_alias):
     eqs = [str(e).strip() for e in pd.concat([df["HomeTeam"], df["AwayTeam"]]).dropna().unique()]
     mapa_limpio = {_limpiar_txt(e): e for e in eqs}
     if q_raw in mapa_limpio:
-        eq = mapa_limpio[q_raw]
-        return [(eq, cod, info["nombre"], info["perf"], df)]
+        return [(mapa_limpio[q_raw], cod, info["nombre"], info["perf"], df)]
     if q_alias in mapa_limpio:
-        eq = mapa_limpio[q_alias]
-        return [(eq, cod, info["nombre"], info["perf"], df)]
+        return [(mapa_limpio[q_alias], cod, info["nombre"], info["perf"], df)]
     hits = []
     for limpio, orig in mapa_limpio.items():
         if q_raw == "arsenal" and cod == "ARG" and "sarandi" in limpio:
@@ -215,8 +220,7 @@ def _buscar_en_competencia(df, cod, info, q_raw, q_alias):
         return hits
     cercanos = difflib.get_close_matches(q_alias, list(mapa_limpio.keys()), n=1, cutoff=0.80)
     if cercanos:
-        eq = mapa_limpio[cercanos[0]]
-        return [(eq, cod, info["nombre"], info["perf"], df)]
+        return [(mapa_limpio[cercanos[0]], cod, info["nombre"], info["perf"], df)]
     return []
 
 def buscar_equipo_global(db, consulta, cod_liga=None):
@@ -324,11 +328,9 @@ def buscar_contexto_espn(cod_liga, local, visita):
                 offs = sdata.get("gameInfo", {}).get("officials", [])
                 if offs:
                     res["arbitro"] = offs[0].get("displayName", "Pendiente")
-                rosters = sdata.get("rosters", [])
-                for r in rosters[:2]:
+                for r in sdata.get("rosters", [])[:2]:
                     tm_nom = r.get("team", {}).get("displayName", "")
-                    ha = r.get("homeAway", "")
-                    es_loc = (ha == "home") or _coincide_equipo_espn(local, tm_nom)
+                    es_loc = (r.get("homeAway") == "home") or _coincide_equipo_espn(local, tm_nom)
                     titulares, suplentes = [], []
                     for ath in r.get("roster", []):
                         a_info = ath.get("athlete", {})
