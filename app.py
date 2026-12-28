@@ -416,7 +416,6 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
     if xi_data.get("bajas_l") or xi_data.get("bajas_v"):
         diablo_alertas.append("Alerta Bajas: Ajustar margen defensivo/ofensivo")
 
-    # 1. DIRECCION GOLES (SIEMPRE DEFINE OVER O UNDER SIN BLOQUEAR)
     tope_individual_ok = (lam_l <= 1.80) and (lam_v <= 1.80)
     if (not caos_goles) and tope_individual_ok and ((lam_l + lam_v) <= 2.38) and p_u35 >= p_o15:
         st_g = "APROBADA" if (p_u35 >= um_aprob and rl_u35 >= um_ind and rv_u35 >= um_ind) else "RESPONSABILIDAD"
@@ -428,7 +427,6 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
         mot_g = "Caos >=4g detectado" if caos_goles else ("Tope xG individual" if not tope_individual_ok else f"xG:{lam_l+lam_v:.2f}")
         tarjetas.append((0 if st_g=="APROBADA" else 1, "DIRECCION GOLES [OVER]", "OVER 1.5 GOLES", p_o15, f"{mot_g} · Ind:{rl_o15:.0f}%/{rv_o15:.0f}% · BT:{bt_o15:.0f}%", st_g, stk_g))
 
-    # 2. DIRECCION CORNERS (SIEMPRE DEFINE OVER O UNDER HONESTO SIN INFLAR)
     tasa_banda = (cor_tot / max(10.0, rem_tot)) * 10.0
     if p_cor_ov >= p_cor_un:
         st_c = "APROBADA" if (p_cor_ov >= 80.0 and rl_c_ov >= 78.0 and rv_c_ov >= 78.0 and tasa_banda >= 4.5) else "RESPONSABILIDAD"
@@ -437,7 +435,6 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
         st_c = "APROBADA" if (p_cor_un >= 80.0 and abs(brecha) < 14.0 and rl_c_un >= 78.0 and rv_c_un >= 78.0) else "RESPONSABILIDAD"
         tarjetas.append((0 if st_c=="APROBADA" else 1, "DIRECCION CORNERS [UNDER]", "UNDER 10.5 CORNERS", p_cor_un, f"Proy recortada:{cor_tot:.1f} · Anti-Asedio OK · BT:{bt_cor_u:.0f}%", st_c, "Stake 2%" if st_c=="APROBADA" else "Stake 1%"))
 
-    # 3. DOBLE OPORTUNIDAD / GANADOR
     if brecha >= 0:
         ok_1x = (not es_interliga) and (p_1x >= um_aprob) and (brecha >= 15.0) and (rl_1x >= um_ind)
         cj_1x = round(100.0 / max(1.0, p_1x), 2)
@@ -447,14 +444,12 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
         cj_x2 = round(100.0 / max(1.0, p_x2), 2)
         tarjetas.append((0 if ok_x2 else 1, "RESULTADO / DOBLE OPORTUNIDAD", f"X2 {visita} (Justa >= {round(cj_x2*1.04,2)})", p_x2, f"1:{poi['p1']:.0f}% X:{poi['px']:.0f}% 2:{poi['p2']:.0f}% · Brecha:{brecha:+.0f}", "APROBADA" if ok_x2 else "RESPONSABILIDAD", "Stake 3%" if ok_x2 else "Stake 1.5%"))
 
-    # 4. REMATES Y TIROS AL ARCO (SOT)
     st_r = "APROBADA" if (p_rem >= um_aprob and rl_r >= um_ind and rv_r >= um_ind) else "RESPONSABILIDAD"
     tarjetas.append((0 if st_r=="APROBADA" else 1, "VOLUMEN REMATES", f"OVER {um_r} REMATES", p_rem, f"Proy recortada:{rem_tot:.1f} · Ind:{rl_r:.0f}%/{rv_r:.0f}%", st_r, "Stake 2%" if st_r=="APROBADA" else "Stake 1%"))
 
     st_s = "APROBADA" if (p_sot >= um_aprob and rl_s >= um_ind and rv_s >= um_ind) else "RESPONSABILIDAD"
     tarjetas.append((0 if st_s=="APROBADA" else 1, "TIROS AL ARCO (SOT)", f"OVER {um_s} SOT", p_sot, f"Proy recortada:{sot_tot:.1f} · Ind:{rl_s:.0f}%/{rv_s:.0f}%", st_s, "Stake 2%" if st_s=="APROBADA" else "Stake 1%"))
 
-    # 5. BTTS Y 1T
     h2h_pct, h2h_n = h2h_info
     h2h_tag = f"H2H:{h2h_pct:.0f}%({h2h_n}j)" if h2h_pct is not None else "H2H:Sin previos"
     if p_btts_si >= p_btts_no:
@@ -706,24 +701,57 @@ with tabs[0]:
             st.markdown(f'<div class="{cls}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>{tit}</b>{bdg}</div><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">Cuota Justa: <b>{cj}</b> (Valor &gt;= <b>{cv}</b>) · {det}</div></div>', unsafe_allow_html=True)
 
 with tabs[1]:
-    m_l = st.text_input("Local Manual", "Local")
-    m_v = st.text_input("Visita Manual", "Visita")
-    m_p = st.selectbox("Perfil Liga", ["A", "B", "C"])
+    m_p = st.selectbox("Perfil Liga", ["A", "B", "C"], index=2)
     c1, c2 = st.columns(2)
-    gfl = c1.number_input("GF Local", 0.0, 5.0, 1.4)
-    gcl = c1.number_input("GC Local", 0.0, 5.0, 1.0)
-    corl = c1.number_input("Corners Tot Local", 2.0, 18.0, 9.5)
-    gfv = c2.number_input("GF Visita", 0.0, 5.0, 1.2)
-    gcv = c2.number_input("GC Visita", 0.0, 5.0, 1.1)
-    corv = c2.number_input("Corners Tot Visita", 2.0, 18.0, 9.5)
-    if st.button("⚡ CALCULAR MANUAL", use_container_width=True):
-        sl_m = {"gf": [gfl]*6, "gc": [gcl]*6, "goles_1t": [], "rf": [12]*6, "rc": [10]*6, "sf": [4.5]*6, "sc": [3.8]*6, "cf": [5]*6, "cc": [4]*6, "tf": [2]*6, "goles_tot": [gfl+gcl]*6, "btts_hist": [1 if (gfl>=1 and gcl>=1) else 0]*6, "cor_tot": [corl]*6, "rem_tot": [22]*6, "sot_tot": [8]*6, "tar_tot": [4]*6, "pts": [2]*6, "no_pierde": [1]*6}
-        sv_m = {"gf": [gfv]*6, "gc": [gcv]*6, "goles_1t": [], "rf": [11]*6, "rc": [11]*6, "sf": [4.0]*6, "sc": [4.2]*6, "cf": [4]*6, "cc": [5]*6, "tf": [2]*6, "goles_tot": [gfv+gcv]*6, "btts_hist": [1 if (gfv>=1 and gcv>=1) else 0]*6, "cor_tot": [corv]*6, "rem_tot": [22]*6, "sot_tot": [8]*6, "tar_tot": [4]*6, "pts": [1]*6, "no_pierde": [1]*6}
-        xi_m = {"arbitro": "Manual", "xi_confirmado": False, "xi_l": [], "xi_v": [], "fecha_partido": datetime.datetime.now().strftime("%Y-%m-%d")}
+    with c1:
+        m_l = st.text_input("Local", "ZED FC")
+        pj_l = st.number_input("Partidos Jugados (L)", 1, 50, 12)
+        gfl = st.number_input("Goles Anotados (L)", 0.0, 5.0, 1.3, step=0.1)
+        gcl = st.number_input("Goles Concedidos (L)", 0.0, 5.0, 1.2, step=0.1)
+        xgl = st.number_input("xGoles (L)", 0.0, 5.0, 1.32, step=0.05)
+        sotl = st.number_input("Tiros al Arco (L)", 0.0, 15.0, 4.1, step=0.1)
+        desvl = st.number_input("Tiros Desviados (L)", 0.0, 15.0, 5.4, step=0.1)
+        corl = st.number_input("Tiros de Esquina (L)", 0.0, 15.0, 4.6, step=0.1)
+        tarl = st.number_input("Tarjetas Amarillas (L)", 0.0, 10.0, 2.5, step=0.1)
+        vil = st.number_input("Vallas Invictas (L)", 0, 30, 3)
+        pico_l = st.checkbox("Pico Inflado Local (-15%)")
+    with c2:
+        m_v = st.text_input("Visita", "Smouha SC")
+        pj_v = st.number_input("Partidos Jugados (V)", 1, 50, 12)
+        gfv = st.number_input("Goles Anotados (V)", 0.0, 5.0, 0.6, step=0.1)
+        gcv = st.number_input("Goles Concedidos (V)", 0.0, 5.0, 0.6, step=0.1)
+        xgv = st.number_input("xGoles (V)", 0.0, 5.0, 0.86, step=0.05)
+        sotv = st.number_input("Tiros al Arco (V)", 0.0, 15.0, 2.3, step=0.1)
+        desvv = st.number_input("Tiros Desviados (V)", 0.0, 15.0, 3.8, step=0.1)
+        corv = st.number_input("Tiros de Esquina (V)", 0.0, 15.0, 3.7, step=0.1)
+        tarv = st.number_input("Tarjetas Amarillas (V)", 0.0, 10.0, 2.4, step=0.1)
+        viv = st.number_input("Vallas Invictas (V)", 0, 30, 6)
+        pico_v = st.checkbox("Pico Inflado Visita (-15%)")
+
+    if st.button("⚡ CALCULAR CON ESTADISTICAS BETANO", use_container_width=True):
+        f_l = 0.85 if pico_l else 1.0
+        f_v = 0.85 if pico_v else 1.0
+        gf_ef_l = ((gfl * 0.6 + xgl * 0.4) * f_l) * max(0.82, 1.0 - (viv / max(1, pj_v)) * 0.25)
+        gf_ef_v = ((gfv * 0.6 + xgv * 0.4) * f_v) * max(0.82, 1.0 - (vil / max(1, pj_l)) * 0.25)
+        gc_ef_l = gcl * max(0.80, 1.0 - (vil / max(1, pj_l)) * 0.25)
+        gc_ef_v = gcv * max(0.80, 1.0 - (viv / max(1, pj_v)) * 0.25)
+        cor_part = (corl * f_l) + (corv * f_v)
+        rem_part = (sotl + desvl) * f_l + (sotv + desvv) * f_v
+        sot_part = (sotl * f_l) + (sotv * f_v)
+        tar_part = tarl + tarv
+        n_m = min(8, max(3, min(pj_l, pj_v)))
+        sl_m = {"gf": [gf_ef_l]*n_m, "gc": [gc_ef_l]*n_m, "goles_1t": [], "rf": [sotl+desvl]*n_m, "rc": [sotv+desvv]*n_m, "sf": [sotl]*n_m, "sc": [sotv]*n_m, "cf": [corl]*n_m, "cc": [corv]*n_m, "tf": [tarl]*n_m, "goles_tot": [gf_ef_l+gc_ef_l]*n_m, "btts_hist": [1 if (gf_ef_l>=1.05 and gf_ef_v>=1.05) else 0]*n_m, "cor_tot": [cor_part]*n_m, "rem_tot": [rem_part]*n_m, "sot_tot": [sot_part]*n_m, "tar_tot": [tar_part]*n_m, "pts": [2 if gf_ef_l>gc_ef_l else 1]*n_m, "no_pierde": [1 if gf_ef_l>=gc_ef_l else 0]*n_m}
+        sv_m = {"gf": [gf_ef_v]*n_m, "gc": [gc_ef_v]*n_m, "goles_1t": [], "rf": [sotv+desvv]*n_m, "rc": [sotl+desvl]*n_m, "sf": [sotv]*n_m, "sc": [sotl]*n_m, "cf": [corv]*n_m, "cc": [corl]*n_m, "tf": [tarv]*n_m, "goles_tot": [gf_ef_v+gc_ef_v]*n_m, "btts_hist": [1 if (gf_ef_l>=1.05 and gf_ef_v>=1.05) else 0]*n_m, "cor_tot": [cor_part]*n_m, "rem_tot": [rem_part]*n_m, "sot_tot": [sot_part]*n_m, "tar_tot": [tar_part]*n_m, "pts": [2 if gf_ef_v>gc_ef_v else 1]*n_m, "no_pierde": [1 if gf_ef_v>=gc_ef_l else 0]*n_m}
+        xi_m = {"arbitro": "Estadisticas Betano", "xi_confirmado": False, "xi_l": [], "xi_v": [], "fecha_partido": datetime.datetime.now().strftime("%Y-%m-%d")}
         out_m = analizar_partido(m_l, m_v, sl_m, sv_m, m_p, st.session_state.base_propia, xi_m, bt_global, False)
+        narr_m = "<br>".join([f"• {linea}" for linea in out_m["narrativa"]])
+        st.markdown(f'<div class="card-info"><div style="font-weight:900;color:#4ADE80;margin-bottom:6px;">🧠 VEREDICTO BETANO STATS · {m_l} vs {m_v}</div><div class="det-txt">{narr_m}</div></div>', unsafe_allow_html=True)
         for _, tit, sel, prob, det, est, stk in out_m["tarjetas"]:
             cls = "card-g" if est=="APROBADA" else "card-y"
-            st.markdown(f'<div class="{cls}"><b>{tit} · {est}</b><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">{det}</div></div>', unsafe_allow_html=True)
+            bdg = f'<span class="bdg-g">🟢 {est} · {stk}</span>' if est=="APROBADA" else f'<span class="bdg-y">🟡 RESPONSABILIDAD · {stk}</span>'
+            cj = round(100.0 / max(1.0, prob), 2)
+            cv = round(cj * 1.04, 2)
+            st.markdown(f'<div class="{cls}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>{tit}</b>{bdg}</div><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">Cuota Justa: <b>{cj}</b> (Valor &gt;= <b>{cv}</b>) · {det}</div></div>', unsafe_allow_html=True)
 
 with tabs[2]:
     auto_auditar_pendientes()
