@@ -356,16 +356,19 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, es_interliga=F
     tarjetas = []
     ambas_permeables = (gc_l_adj >= 1.20) and (gc_v_adj >= 1.20)
     punteria_ok = (conv_l >= 0.27 or conv_v >= 0.27)
-    bloque_defensivo = ((gc_l_adj <= 1.15 and gk_l >= 0.72) or (gc_v_adj <= 1.15 and gk_v >= 0.72)) and ((lam_l + lam_v) <= 2.35)
+    p_cortos = 100.0 - poi["po15"]
+    under_7_candados = ((lam_l + lam_v) <= 2.38) and (lam_l <= 1.80) and (lam_v <= 1.80) and (sot_tot <= 8.4 or gk_l >= 0.73 or gk_v >= 0.73) and (p_1t <= 75.0) and (rl_u35 >= 78.0) and (rv_u35 >= 78.0)
 
     if (perf != "C") and ambas_permeables and punteria_ok and sot_tot >= 8.0 and p_o15 >= um_aprob and rl_o15 >= um_ind and rv_o15 >= um_ind:
         tarjetas.append((0, "GOLES PARTIDO", "OVER 1.5 GOLES", p_o15, f"Umbral {um_aprob:.0f}% OK · Ind: {rl_o15:.0f}%/{rv_o15:.0f}%", "APROBADA", "Stake 3%"))
-    elif bloque_defensivo and p_u35 >= um_aprob and rl_u35 >= um_ind and rv_u35 >= um_ind:
-        tarjetas.append((0, "GOLES PARTIDO", "UNDER 3.5 GOLES", p_u35, f"Bloque defensivo (GC {gc_l_adj:.1f}/{gc_v_adj:.1f} · Umbral {um_aprob:.0f}%)", "APROBADA", "Stake 3%"))
+    elif under_7_candados and p_u35 >= um_aprob:
+        tarjetas.append((0, "GOLES PARTIDO", "UNDER 3.5 GOLES", p_u35, f"7/7 Candados Under · xG:{lam_l+lam_v:.2f} · 0-0/1-0:{p_cortos:.0f}%", "APROBADA", "Stake 3%"))
+    elif p_u35 >= (um_aprob - 5.0) and (lam_l + lam_v) <= 2.55 and lam_l <= 1.85 and lam_v <= 1.85:
+        tarjetas.append((1, "GOLES PARTIDO", "UNDER 3.5 GOLES", p_u35, f"Ritmo contenido · xG:{lam_l+lam_v:.2f} · 0-0:{poi['p00']:.1f}%", "RESPONSABILIDAD", "Stake 1.5%"))
     elif poi["p00"] < 11.0 and punteria_ok and p_o05 >= 88.0:
-        tarjetas.append((1, "GOLES PARTIDO", "OVER 0.5 + UNDER 4.5 (Colchon)", p_o05, f"Riesgo 0-0: {poi['p00']:.1f}% · Anti 1-0 Serie B/Perfil C", "RESPONSABILIDAD", "Stake 1.5%"))
+        tarjetas.append((1, "GOLES PARTIDO", "OVER 0.5 + UNDER 4.5 (Colchon)", p_o05, f"Riesgo 0-0: {poi['p00']:.1f}% · Anti 1-0", "RESPONSABILIDAD", "Stake 1.5%"))
     else:
-        tarjetas.append((2, "GOLES PARTIDO", "NO TOCAR GOLES (Alerta 0-0/1-0)", max(p_o15, p_u35), f"Riesgo 0-0: {poi['p00']:.1f}% · Punteria ({conv_l*100:.0f}%/{conv_v*100:.0f}%)", "BLOQUEADA", "Stake 0%"))
+        tarjetas.append((2, "GOLES PARTIDO", "NO TOCAR GOLES (Partido Impredecible)", max(p_o15, p_u35), f"xG:{lam_l+lam_v:.2f} · SOT:{sot_tot:.1f}", "BLOQUEADA", "Stake 0%"))
 
     h2h_pct, h2h_n = h2h_info
     h2h_ok = True if (h2h_pct is None or h2h_n < 2) else (h2h_pct >= 50.0)
@@ -448,7 +451,7 @@ def auto_auditar_pendientes():
     slugs_rev = ["eng.1", "eng.2", "esp.1", "ita.1", "ita.2", "ita.3", "ger.1", "fra.1", "bel.1", "por.1", "por.2", "ned.1", "uefa.champions", "afc.champions", "sau.1", "egy.1", "arg.1", "bra.1"]
     eventos_fin = []
     for slug in slugs_rev:
-        u = "https://espn.com" + slug + "/scoreboard"
+        u = "https://" + "espn.com" + slug + "/scoreboard"
         try:
             req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=3) as resp:
@@ -478,7 +481,7 @@ def auto_auditar_pendientes():
             if (loc_q in eh or eh in loc_q) and (vis_q in ea or ea in vis_q):
                 cor_tot, sot_tot = 0, 0
                 try:
-                    us = "https://espn.com" + slug + "/summary?event=" + str(ev_id)
+                    us = "https://" + "espn.com" + slug + "/summary?event=" + str(ev_id)
                     rs = urllib.request.Request(us, headers={"User-Agent": "Mozilla/5.0"})
                     with urllib.request.urlopen(rs, timeout=3) as r2:
                         sd = json.loads(r2.read().decode("utf-8"))
@@ -543,7 +546,7 @@ acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 
 c_h1, c_h2 = st.columns([4, 1])
 with c_h1:
-    st.markdown('<div class="dash-hdr"><div style="font-size:11px;color:#38BDF8;font-weight:800;letter-spacing:1px;">SISTEMA AUTONOMO · MEMORIA DE APRENDIZAJE ACTIVA</div><div style="font-size:22px;font-weight:900;color:#F8FAFC;margin-top:2px;">🐺 LEVIATAN AI 2027 · V5</div><div style="font-size:12px;color:#94A3B8;margin-top:4px;">Umbral 80%/83% · Auto-Correccion · Telegram Live</div></div>', unsafe_allow_html=True)
+    st.markdown('<div class="dash-hdr"><div style="font-size:11px;color:#38BDF8;font-weight:800;letter-spacing:1px;">SISTEMA AUTONOMO · MEMORIA DE APRENDIZAJE ACTIVA</div><div style="font-size:22px;font-weight:900;color:#F8FAFC;margin-top:2px;">🐺 LEVIATAN AI 2027 · V5</div><div style="font-size:12px;color:#94A3B8;margin-top:4px;">Umbral 80%/83% · Under 7-Candados · Telegram Live</div></div>', unsafe_allow_html=True)
 with c_h2:
     if st.button("🔄 Sync"):
         auto_auditar_pendientes()
