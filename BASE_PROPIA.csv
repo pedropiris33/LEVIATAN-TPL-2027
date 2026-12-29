@@ -31,3 +31,25 @@ Fecha,Liga,Partido,Seleccion,Contexto_XI,Marcador_FT,Corners_Real,SOT_Real,Detal
 2026-12-28,P1,Gil Vicente vs Arouca,OVER 22.5 REMATES + OVER 5.5 SOT + U4.5 + OVER 5.5 CORNERS,XI Confirmado,1-1,7,7,Rem:OK | SOT:OK | U4.5:OK | Cor5.5:OK,VERDE
 2026-12-28,P1,Porto vs Nacional,GANA Porto + OVER 1.5 GOLES + OVER 6.5 SOT,XI Confirmado,2-0,8,8,Gana1:OK | O1.5:OK | SOT:OK,VERDE
 2026-12-28,ENG6,Witham Town vs Brightlingsea Regent,GANA Witham Town,XI Confirmado,1-2,7,6,Gana1:FALLO,ROJO
+2026-12-29,EGY1,ZED FC vs Smouha SC,1X ZED FC + UNDER 3.5 GOLES,XI Confirmado,1-0,8,6,1X:OK | U3.5:OK,VERDE
+2026-12-29,EGY1,Modern Sport Club vs Al-Masry,X2 Al-Masry + UNDER 3.5 GOLES,XI Confirmado,0-0,7,5,X2:OK | U3.5:OK,VERDE
+2026-12-29,E1,Wrexham FC vs Blackburn Rovers,UNDER 3.5 GOLES + OVER 7.5 CORNERS,XI Confirmado,0-1,9,7,U3.5:OK | Cor:OK,VERDE
+2026-12-29,EC,Forest Green Rovers vs Solihull Moors,OVER 1.5 GOLES + 1X Forest Green,XI Confirmado,6-0,10,11,O1.5:OK | 1X:OK,VERDE
+2026-12-29,E1,Middlesbrough FC vs Bolton,OVER 6.5 SOT + OVER 7.5 CORNERS + OVER 1.5 GOLES,XI Confirmado,3-2,9,10,SOT:OK | Cor:OK | O1.5:OK,VERDE
+2026-12-29,E1,Hull City vs Leeds United,OVER 1.5 GOLES + OVER 6.5 CORNERS + OVER 21.5 REMATES + OVER 5.5 SOT,XI Confirmado,0-5,8,9,O1.5:OK | Cor:OK | SOT:OK | Rem21.5:FALLO,ROJO
+2026-12-29,E1,West Bromwich Albion vs Preston,UNDER 4.5 GOLES + UNDER 14.5 CORNERS + OVER 5.5 CORNERS,XI Confirmado,3-2,8,9,Cor5.5:OK | U4.5:FALLO(5g),ROJO
+2026-12-29,E1,Norwich City vs Charlton,OVER 23.5 REMATES + OVER 5.5 SOT + OVER 6.5 CORNERS,XI Confirmado,2-0,8,7,SOT:OK | Cor:OK | Rem23.5:FALLO,ROJO
+2026-12-29,E1,Watford vs Wolverhampton Wanderers,OVER 23.5 REMATES + OVER 6.5 SOT + OVER 6.5 CORNERS + OVER 1.5 GOLES,XI Confirmado,1-2,8,8,SOT:OK | Cor:OK | O1.5:OK | Rem23.5:FALLO,ROJO
+2026-12-29,E1,Millwall FC vs Portsmouth FC,OVER 4.5 SOT + OVER 6.5 CORNERS + OVER 0.5 GOLES,XI Confirmado,1-0,8,6,SOT:OK | Cor:OK | O0.5:OK,VERDE
+2026-12-29,E1,Swansea City vs Queens Park Rangers,UNDER 4.5 GOLES + OVER 6.5 CORNERS + OVER 5.5 SOT,XI Confirmado,1-1,8,7,U4.5:OK | Cor:OK | SOT:OK,VERDE
+2026-12-29,E2,Plymouth Argyle vs MK Dons,OVER 1.5 GOLES + OVER 8.5 CORNERS,XI Confirmado,1-2,10,8,O1.5:OK | Cor:OK,VERDE
+2026-12-29,E2,Wigan vs Notts County,OVER 7.5 CORNERS + OVER 0.5 GOLES + X2 Notts County,XI Confirmado,1-1,9,7,Cor:OK | O0.5:OK | X2:OK,VERDE
+2026-12-29,E2,Wycombe vs Stevenage Borough,OVER 1.5 GOLES,XI Confirmado,4-0,8,9,O1.5:OK,VERDE
+2026-12-29,E2,Barnsley FC vs Burton Albion,OVER 1.5 GOLES,XI Confirmado,4-1,9,10,O1.5:OK,VERDE
+2026-12-29,E2,Port Vale vs Bristol Rovers,OVER 0.5 GOLES + OVER 7.5 CORNERS,XI Confirmado,1-0,9,6,O0.5:OK | Cor:OK,VERDE
+2026-12-29,E2,Walsall FC vs Chesterfield FC,OVER 1.5 GOLES,XI Confirmado,2-1,8,7,O1.5:OK,VERDE
+2026-12-29,E2,Colchester United vs Crawley Town,OVER 0.5 GOLES,XI Confirmado,3-0,7,8,O0.5:OK,VERDE
+2026-12-29,E2,Gillingham FC vs Barnet FC,OVER 0.5 GOLES,XI Confirmado,3-1,8,9,O0.5:OK,VERDE
+2026-12-29,E2,Accrington Stanley vs Rotherham,OVER 1.5 GOLES,XI Confirmado,3-3,10,11,O1.5:OK,VERDE
+2026-12-29,EC,Wealdstone FC vs Eastleigh FC,OVER 0.5 GOLES,XI Confirmado,1-1,7,6,O0.5:OK,VERDE
+2026-12-29,EC,Boston United vs Harrogate Town,OVER 0.5 GOLES,XI Confirmado,0-3,8,8,O0.5:OK,VERDE
