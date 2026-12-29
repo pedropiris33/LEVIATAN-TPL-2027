@@ -21,6 +21,7 @@ from motor import (
     LIGAS_COD, PERFILES, cargar_todas_las_ligas,
     buscar_equipo_global, buscar_contexto_espn,
     buscar_respaldo_web_espn, calcular_h2h_btts,
+    calcular_fuerza_mercado_b365,
     winsorizar_y_tendencia, calibrar,
     ejecutar_backtesting_global,
     matriz_poisson_dc, simulacion_montecarlo,
@@ -162,7 +163,7 @@ def cargar_base_local():
             pass
     df_sem = pd.read_csv(io.StringIO(SEMILLA_HOY))
     df_sem[COLS_BP].to_csv(ARCHIVO_BP, index=False)
-    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V8.6")
+    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V9.1")
     return df_sem[COLS_BP]
 
 def guardar_base_local(df):
@@ -437,8 +438,16 @@ def dibujar_cancha_svg(local, visita, xi_l, xi_v, arbitro, col_l, col_v):
 
 def extraer_series_equipo(df, equipo, es_local, perf):
     p = PERFILES[perf]
+    f_mkt, n_vig = calcular_fuerza_mercado_b365(df, equipo)
+    df_uso = df
+    if "Temp_CSV" in df.columns:
+        temps_unicas = [t for t in df["Temp_CSV"].dropna().unique()]
+        if temps_unicas:
+            sub_v = df[(df["Temp_CSV"] == temps_unicas[0]) & ((df["HomeTeam"] == equipo) | (df["AwayTeam"] == equipo))]
+            if len(sub_v) >= 6:
+                df_uso = df[df["Temp_CSV"] == temps_unicas[0]]
     if es_local:
-        sub = df[df["HomeTeam"] == equipo].tail(8)
+        sub = df_uso[df_uso["HomeTeam"] == equipo].tail(8)
         gf = sub["FTHG"].dropna().tolist() if "FTHG" in sub else []
         gc = sub["FTAG"].dropna().tolist() if "FTAG" in sub else []
         ht_f = sub["HTHG"].dropna().tolist() if "HTHG" in sub else []
@@ -451,7 +460,7 @@ def extraer_series_equipo(df, equipo, es_local, perf):
         cc = sub["AC"].dropna().tolist() if "AC" in sub else []
         tf = sub["HY"].dropna().tolist() if "HY" in sub else []
     else:
-        sub = df[df["AwayTeam"] == equipo].tail(8)
+        sub = df_uso[df_uso["AwayTeam"] == equipo].tail(8)
         gf = sub["FTAG"].dropna().tolist() if "FTAG" in sub else []
         gc = sub["FTHG"].dropna().tolist() if "FTHG" in sub else []
         ht_f = sub["HTAG"].dropna().tolist() if "HTAG" in sub else []
@@ -476,7 +485,8 @@ def extraer_series_equipo(df, equipo, es_local, perf):
         "gf": gf, "gc": gc, "goles_1t": goles_1t, "rf": rf, "rc": rc, "sf": sf, "sc": sc,
         "cf": cf, "cc": cc, "tf": tf, "goles_tot": goles_tot,
         "btts_hist": btts_hist, "cor_tot": cor_tot, "rem_tot": rem_tot,
-        "sot_tot": sot_tot, "tar_tot": tar_tot, "pts": pts, "no_pierde": no_pierde
+        "sot_tot": sot_tot, "tar_tot": tar_tot, "pts": pts, "no_pierde": no_pierde,
+        "fuerza_mkt": f_mkt, "n_vig": n_vig
     }
 def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_interliga=False, h2h_info=(None, 0), pen_man=(1.0, 1.0, 1.0, 1.0)):
     p = PERFILES[perf]
@@ -528,7 +538,16 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
 
     pts_l = np.mean(sl["pts"]) if sl["pts"] else 1.5
     pts_v = np.mean(sv["pts"]) if sv["pts"] else 1.2
-    brecha = round((pts_l - pts_v) * 18 + (ipa_l - ipa_v) * 6, 1)
+    brecha_tactica = (pts_l - pts_v) * 18 + (ipa_l - ipa_v) * 6
+
+    fm_l = sl.get("fuerza_mkt", 0.42)
+    fm_v = sv.get("fuerza_mkt", 0.42)
+    nvig_l = sl.get("n_vig", 6)
+    nvig_v = sv.get("n_vig", 6)
+    brecha_mkt = (fm_l - fm_v) * 85.0
+    muestra_corta = (nl < 4) or (nv < 4) or (nvig_l < 4) or (nvig_v < 4)
+    w_tact = 0.55 if muestra_corta else 0.80
+    brecha = round(brecha_tactica * w_tact + brecha_mkt * (1.0 - w_tact), 1)
 
     rotos_l = sum(1 for g in sl["goles_tot"] if g >= 4) / max(1, len(sl["goles_tot"])) * 100.0 if sl["goles_tot"] else 15.0
     rotos_v = sum(1 for g in sv["goles_tot"] if g >= 4) / max(1, len(sv["goles_tot"])) * 100.0 if sv["goles_tot"] else 15.0
@@ -598,8 +617,12 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
     p_rem = min(93.0, round(((rl_r + rv_r) * 0.50) * w["remates"], 1))
     p_sot = min(92.0, round(((rl_s + rv_s) * 0.42 + bt_global.get("sot_o65", 72.0) * 0.16) * w["remates"], 1))
     p_tar = min(89.0, round(((rl_t + rv_t) * 0.50) * w["tarjetas"], 1))
-    p_1x = min(92.0, round((poi["p1x"] * 0.50 + mc["mc_1x"] * 0.30 + rl_1x * 0.20) * w["doble"], 1))
-    p_x2 = min(91.0, round((poi["px2"] * 0.50 + mc["mc_x2"] * 0.30 + rv_x2 * 0.20) * w["doble"], 1))
+
+    adj_mkt_1x = (fm_l - fm_v) * 18.0
+    p_1x_raw = (poi["p1x"] * 0.50 + mc["mc_1x"] * 0.30 + rl_1x * 0.20) * w_tact + (poi["p1x"] + adj_mkt_1x) * (1.0 - w_tact)
+    p_x2_raw = (poi["px2"] * 0.50 + mc["mc_x2"] * 0.30 + rv_x2 * 0.20) * w_tact + (poi["px2"] - adj_mkt_1x) * (1.0 - w_tact)
+    p_1x = min(92.0, max(35.0, round(p_1x_raw * w["doble"], 1)))
+    p_x2 = min(91.0, max(35.0, round(p_x2_raw * w["doble"], 1)))
 
     es_desconocido = (perf == "C") or es_interliga or (nl < 6) or (nv < 6)
     um_aprob = 82.0 if es_desconocido else 80.0
@@ -607,6 +630,8 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
 
     tarjetas = []
     diablo_alertas = []
+    if muestra_corta:
+        diablo_alertas.append(f"Muestra vigente corta ({nl}/{nv}j): Peso mercado calibrado")
     if caos_goles:
         diablo_alertas.append(f"Detector Caos: {max(rotos_l,rotos_v):.0f}% juegos >=4 goles (Under vetado)")
     if abs(brecha) >= 14.0:
@@ -636,17 +661,17 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
     if brecha >= 0:
         ok_1x = (not es_interliga) and (p_1x >= um_aprob) and (brecha >= 15.0) and (rl_1x >= um_ind)
         cj_1x = round(100.0 / max(1.0, p_1x), 2)
-        tarjetas.append((0 if ok_1x else 1, "RESULTADO / DOBLE OPORTUNIDAD", f"1X {local} (Justa >= {round(cj_1x*1.04,2)})", p_1x, f"1:{poi['p1']:.0f}% X:{poi['px']:.0f}% 2:{poi['p2']:.0f}% · Brecha:{brecha:+.0f}", "APROBADA" if ok_1x else "RESPONSABILIDAD", "Stake 3%" if ok_1x else "Stake 1.5%"))
+        tarjetas.append((0 if ok_1x else 1, "RESULTADO / DOBLE OPORTUNIDAD", f"1X {local} (Justa >= {round(cj_1x*1.04,2)})", p_1x, f"1:{poi['p1']:.0f}% X:{poi['px']:.0f}% 2:{poi['p2']:.0f}% · Brecha:{brecha:+.0f} · Mkt:{fm_l*100:.0f}%/{fm_v*100:.0f}%", "APROBADA" if ok_1x else "RESPONSABILIDAD", "Stake 3%" if ok_1x else "Stake 1.5%"))
     else:
         ok_x2 = (not es_interliga) and (p_x2 >= um_aprob) and (brecha <= -15.0) and (rv_x2 >= um_ind)
         cj_x2 = round(100.0 / max(1.0, p_x2), 2)
-        tarjetas.append((0 if ok_x2 else 1, "RESULTADO / DOBLE OPORTUNIDAD", f"X2 {visita} (Justa >= {round(cj_x2*1.04,2)})", p_x2, f"1:{poi['p1']:.0f}% X:{poi['px']:.0f}% 2:{poi['p2']:.0f}% · Brecha:{brecha:+.0f}", "APROBADA" if ok_x2 else "RESPONSABILIDAD", "Stake 3%" if ok_x2 else "Stake 1.5%"))
+        tarjetas.append((0 if ok_x2 else 1, "RESULTADO / DOBLE OPORTUNIDAD", f"X2 {visita} (Justa >= {round(cj_x2*1.04,2)})", p_x2, f"1:{poi['p1']:.0f}% X:{poi['px']:.0f}% 2:{poi['p2']:.0f}% · Brecha:{brecha:+.0f} · Mkt:{fm_l*100:.0f}%/{fm_v*100:.0f}%", "APROBADA" if ok_x2 else "RESPONSABILIDAD", "Stake 3%" if ok_x2 else "Stake 1.5%"))
 
-    st_r = "APROBADA" if (p_rem >= um_aprob and rl_r >= um_ind and rv_r >= um_ind) else "RESPONSABILIDAD"
-    tarjetas.append((0 if st_r=="APROBADA" else 1, "VOLUMEN REMATES", f"OVER {um_r} REMATES", p_rem, f"Proy real:{rem_tot:.1f} · Ind:{rl_r:.0f}%/{rv_r:.0f}%", st_r, "Stake 2%" if st_r=="APROBADA" else "Stake 1%"))
+    st_r = "APROBADA" if (not muestra_corta and p_rem >= um_aprob and rl_r >= um_ind and rv_r >= um_ind) else "RESPONSABILIDAD"
+    tarjetas.append((0 if st_r=="APROBADA" else 1, "VOLUMEN REMATES", f"OVER {um_r} REMATES", p_rem, f"Proy real:{rem_tot:.1f} · Ind:{rl_r:.0f}%/{rv_r:.0f}%{' · Muestra corta' if muestra_corta else ''}", st_r, "Stake 2%" if st_r=="APROBADA" else "Stake 1%"))
 
-    st_s = "APROBADA" if (p_sot >= um_aprob and rl_s >= um_ind and rv_s >= um_ind) else "RESPONSABILIDAD"
-    tarjetas.append((0 if st_s=="APROBADA" else 1, "TIROS AL ARCO (SOT)", f"OVER {um_s} SOT", p_sot, f"Proy recortada:{sot_tot:.1f} · Ind:{rl_s:.0f}%/{rv_s:.0f}%", st_s, "Stake 2%" if st_s=="APROBADA" else "Stake 1%"))
+    st_s = "APROBADA" if (not muestra_corta and p_sot >= um_aprob and rl_s >= um_ind and rv_s >= um_ind) else "RESPONSABILIDAD"
+    tarjetas.append((0 if st_s=="APROBADA" else 1, "TIROS AL ARCO (SOT)", f"OVER {um_s} SOT", p_sot, f"Proy recortada:{sot_tot:.1f} · Ind:{rl_s:.0f}%/{rv_s:.0f}%{' · Muestra corta' if muestra_corta else ''}", st_s, "Stake 2%" if st_s=="APROBADA" else "Stake 1%"))
 
     h2h_pct, h2h_n = h2h_info
     h2h_tag = f"H2H:{h2h_pct:.0f}%({h2h_n}j)" if h2h_pct is not None else "H2H:Sin previos"
@@ -666,7 +691,7 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
     flojos_str = " | ".join(w["alerta_flojos"]) if w["alerta_flojos"] else "Sin desviaciones criticas"
     diablo_str = " · ".join(diablo_alertas) if diablo_alertas else "Sin trampas de mercado detectadas"
     narrativa = [
-        f"1. REGIMEN Y WINSORIZACION: {regimen} · Muestra {nl}/{nv}j (picos extremos recortados) · XI: {'✅ Confirmado' if xi_data.get('xi_confirmado') else '⏳ Pendiente'}.",
+        f"1. REGIMEN Y WINSORIZACION: {regimen} · Muestra {nl}/{nv}j · Mkt B365: {fm_l*100:.0f}% vs {fm_v*100:.0f}% · XI: {'✅ Confirmado' if xi_data.get('xi_confirmado') else '⏳ Pendiente'}.",
         f"2. AUDITORIA DEFENSIVA: GC {gc_l_adj:.2f} vs {gc_v_adj:.2f} · GK {gk_l*100:.0f}% vs {gk_v*100:.0f}% · Riesgo 0-0: {poi['p00']:.1f}% · Partidos >=4g: {rotos_l:.0f}%/{rotos_v:.0f}%.",
         f"3. ABOGADO DEL DIABLO: {diablo_str}.",
         f"4. BACKTESTING EMPIRICO ({bt_global.get('total',0):,}j CSV): O1.5:{bt_o15:.0f}% · U3.5:{bt_u35:.0f}% · CorO7.5:{bt_cor_o:.0f}% · CorU10.5:{bt_cor_u:.0f}%.",
@@ -805,7 +830,7 @@ n_auditados = n_verdes + n_rojos
 acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 gh_ok = bool(str(st.secrets.get("GITHUB_TOKEN", "")).strip())
 
-st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V8.6 {"☁️ CLOUD DB" if gh_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Groq Multi-IA + Gemini + Nube · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V9.1 {"☁️ CLOUD DB" if gh_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Calibracion 80/20 + B365 + Nube · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
 
 st.markdown(f"""
 <div class="kpi-grid">
@@ -886,8 +911,8 @@ with tabs[0]:
                 sotv = web_res.get("sotv") or [pw["sot"]]*len(gfv)
                 corl = web_res.get("corl") or [pw["c"]]*len(gfl)
                 corv = web_res.get("corv") or [pw["c"]]*len(gfv)
-                sl_w = {"gf": gfl, "gc": gcl, "goles_1t": [], "rf": [x*0.5 for x in reml], "rc": [x*0.5 for x in reml], "sf": [x*0.5 for x in sotl], "sc": [x*0.5 for x in sotl], "cf": [x*0.5 for x in corl], "cc": [x*0.5 for x in corl], "tf": [pw["t"]*0.5]*len(gfl), "goles_tot": [a+b for a,b in zip(gfl,gcl)], "btts_hist": [1 if(a>0 and b>0) else 0 for a,b in zip(gfl,gcl)], "cor_tot": corl, "rem_tot": reml, "sot_tot": sotl, "tar_tot": [pw["t"]]*len(gfl), "pts": ptsl, "no_pierde": [1 if a>=b else 0 for a,b in zip(gfl,gcl)]}
-                sv_w = {"gf": gfv, "gc": gcv, "goles_1t": [], "rf": [x*0.5 for x in remv], "rc": [x*0.5 for x in remv], "sf": [x*0.5 for x in sotv], "sc": [x*0.5 for x in sotv], "cf": [x*0.5 for x in corv], "cc": [x*0.5 for x in corv], "tf": [pw["t"]*0.5]*len(gfv), "goles_tot": [a+b for a,b in zip(gfv,gcv)], "btts_hist": [1 if(a>0 and b>0) else 0 for a,b in zip(gfv,gcv)], "cor_tot": corv, "rem_tot": remv, "sot_tot": sotv, "tar_tot": [pw["t"]]*len(gfv), "pts": ptsv, "no_pierde": [1 if a>=b else 0 for a,b in zip(gfv,gcv)]}
+                sl_w = {"gf": gfl, "gc": gcl, "goles_1t": [], "rf": [x*0.5 for x in reml], "rc": [x*0.5 for x in reml], "sf": [x*0.5 for x in sotl], "sc": [x*0.5 for x in sotl], "cf": [x*0.5 for x in corl], "cc": [x*0.5 for x in corl], "tf": [pw["t"]*0.5]*len(gfl), "goles_tot": [a+b for a,b in zip(gfl,gcl)], "btts_hist": [1 if(a>0 and b>0) else 0 for a,b in zip(gfl,gcl)], "cor_tot": corl, "rem_tot": reml, "sot_tot": sotl, "tar_tot": [pw["t"]]*len(gfl), "pts": ptsl, "no_pierde": [1 if a>=b else 0 for a,b in zip(gfl,gcl)], "fuerza_mkt": 0.42, "n_vig": len(gfl)}
+                sv_w = {"gf": gfv, "gc": gcv, "goles_1t": [], "rf": [x*0.5 for x in remv], "rc": [x*0.5 for x in remv], "sf": [x*0.5 for x in sotv], "sc": [x*0.5 for x in sotv], "cf": [x*0.5 for x in corv], "cc": [x*0.5 for x in corv], "tf": [pw["t"]*0.5]*len(gfv), "goles_tot": [a+b for a,b in zip(gfv,gcv)], "btts_hist": [1 if(a>0 and b>0) else 0 for a,b in zip(gfv,gcv)], "cor_tot": corv, "rem_tot": remv, "sot_tot": sotv, "tar_tot": [pw["t"]]*len(gfv), "pts": ptsv, "no_pierde": [1 if a>=b else 0 for a,b in zip(gfv,gcv)], "fuerza_mkt": 0.42, "n_vig": len(gfv)}
                 out = analizar_partido(eq_l, eq_v, sl_w, sv_w, perf_w, st.session_state.base_propia, xi_info, bt_global, False, (None, 0), pen_m)
                 st.session_state.ultimo_scan = {"local": eq_l, "visita": eq_v, "liga": f"WEB:{web_res['slug']}", "nom_liga": f"Web ESPN ({web_res['slug']} · Perfil {perf_w})", "out": out, "xi": xi_info}
             else:
@@ -997,8 +1022,8 @@ with tabs[1]:
         sot_part = (sotl * f_l) + (sotv * f_v)
         tar_part = tarl + tarv
         n_m = min(8, max(3, min(pj_l, pj_v)))
-        sl_m = {"gf": [gf_ef_l]*n_m, "gc": [gc_ef_l]*n_m, "goles_1t": [], "rf": [rem_l_tot]*n_m, "rc": [rem_v_tot]*n_m, "sf": [sotl]*n_m, "sc": [sotv]*n_m, "cf": [corl]*n_m, "cc": [corv]*n_m, "tf": [tarl]*n_m, "goles_tot": [gf_ef_l+gc_ef_l]*n_m, "btts_hist": [1 if (gf_ef_l>=1.05 and gf_ef_v>=1.05) else 0]*n_m, "cor_tot": [cor_part]*n_m, "rem_tot": [rem_part]*n_m, "sot_tot": [sot_part]*n_m, "tar_tot": [tar_part]*n_m, "pts": [2 if gf_ef_l>gc_ef_l else 1]*n_m, "no_pierde": [1 if gf_ef_l>=gc_ef_l else 0]*n_m}
-        sv_m = {"gf": [gf_ef_v]*n_m, "gc": [gc_ef_v]*n_m, "goles_1t": [], "rf": [rem_v_tot]*n_m, "rc": [rem_l_tot]*n_m, "sf": [sotv]*n_m, "sc": [sotl]*n_m, "cf": [corv]*n_m, "cc": [corl]*n_m, "tf": [tarv]*n_m, "goles_tot": [gf_ef_v+gc_ef_v]*n_m, "btts_hist": [1 if (gf_ef_l>=1.05 and gf_ef_v>=1.05) else 0]*n_m, "cor_tot": [cor_part]*n_m, "rem_tot": [rem_part]*n_m, "sot_tot": [sot_part]*n_m, "tar_tot": [tar_part]*n_m, "pts": [2 if gf_ef_v>gc_ef_v else 1]*n_m, "no_pierde": [1 if gf_ef_v>=gc_ef_l else 0]*n_m}
+        sl_m = {"gf": [gf_ef_l]*n_m, "gc": [gc_ef_l]*n_m, "goles_1t": [], "rf": [rem_l_tot]*n_m, "rc": [rem_v_tot]*n_m, "sf": [sotl]*n_m, "sc": [sotv]*n_m, "cf": [corl]*n_m, "cc": [corv]*n_m, "tf": [tarl]*n_m, "goles_tot": [gf_ef_l+gc_ef_l]*n_m, "btts_hist": [1 if (gf_ef_l>=1.05 and gf_ef_v>=1.05) else 0]*n_m, "cor_tot": [cor_part]*n_m, "rem_tot": [rem_part]*n_m, "sot_tot": [sot_part]*n_m, "tar_tot": [tar_part]*n_m, "pts": [2 if gf_ef_l>gc_ef_l else 1]*n_m, "no_pierde": [1 if gf_ef_l>=gc_ef_l else 0]*n_m, "fuerza_mkt": 0.42, "n_vig": n_m}
+        sv_m = {"gf": [gf_ef_v]*n_m, "gc": [gc_ef_v]*n_m, "goles_1t": [], "rf": [rem_v_tot]*n_m, "rc": [rem_l_tot]*n_m, "sf": [sotv]*n_m, "sc": [sotl]*n_m, "cf": [corv]*n_m, "cc": [corl]*n_m, "tf": [tarv]*n_m, "goles_tot": [gf_ef_v+gc_ef_v]*n_m, "btts_hist": [1 if (gf_ef_l>=1.05 and gf_ef_v>=1.05) else 0]*n_m, "cor_tot": [cor_part]*n_m, "rem_tot": [rem_part]*n_m, "sot_tot": [sot_part]*n_m, "tar_tot": [tar_part]*n_m, "pts": [2 if gf_ef_v>gc_ef_v else 1]*n_m, "no_pierde": [1 if gf_ef_v>=gc_ef_l else 0]*n_m, "fuerza_mkt": 0.42, "n_vig": n_m}
         xi_m = {"arbitro": "Estadisticas Manuales Guardadas", "xi_confirmado": False, "xi_l": [], "xi_v": [], "fecha_partido": hoy_s}
         out_m = analizar_partido(m_l, m_v, sl_m, sv_m, m_p, st.session_state.base_propia, xi_m, bt_global, False)
 
@@ -1045,19 +1070,19 @@ with tabs[3]:
             st.rerun()
     with c_t2:
         if st.button("📲 Probar Telegram", use_container_width=True):
-            if enviar_telegram("🐺 LEVIATAN AI 2027 · V8.6 Groq Multi-IA + Nube Activa ✅"):
+            if enviar_telegram("🐺 LEVIATAN AI 2027 · V9.1 Calibracion 80/20 + B365 + Nube Activa ✅"):
                 st.markdown('<div class="card-g"><b>✅ Mensaje enviado a Telegram.</b></div>', unsafe_allow_html=True)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:6px;">📋 HISTORIAL DE PRONOSTICOS (NUBE PERMANENTE)</div>', unsafe_allow_html=True)
     if not st.session_state.base_propia.empty:
-        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v86")
+        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v91")
         if not ed.equals(st.session_state.base_propia):
             st.session_state.base_propia = ed
             guardar_base_local(ed)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:8px;">📚 EQUIPOS MANUALES GUARDADOS (BASE PROPIA)</div>', unsafe_allow_html=True)
     if not st.session_state.equipos_manual.empty:
-        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v86")
+        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v91")
         if not ed_eq.equals(st.session_state.equipos_manual):
             st.session_state.equipos_manual = ed_eq
             csv_eq = ed_eq.to_csv(index=False)
