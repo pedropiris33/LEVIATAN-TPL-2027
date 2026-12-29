@@ -627,3 +627,40 @@ def simulacion_montecarlo(lam_l, lam_v, cor_tot, vol_cor, um_c, n_sims=10000):
         "mc_btts_no": 100.0 - mc_btts,
         "mc_o05_1t": float(np.mean((gl_1t + gv_1t) >= 1)) * 100.0
     }
+@st.cache_data(ttl=600)
+def obtener_cartelera_espn(cod_liga=None):
+    slugs = [MAPA_LIGA_SLUG[cod_liga]] if (cod_liga and cod_liga in MAPA_LIGA_SLUG) else ["eng.1", "eng.2", "eng.3", "eng.4", "esp.1", "ita.1", "ita.2", "ger.1", "fra.1", "bel.1", "por.1", "ned.1", "arg.1", "bra.1", "uefa.champions"]
+    host = _host_espn()
+    partidos = []
+    for slug in slugs:
+        try:
+            req = urllib.request.Request(f"{host}/apis/site/v2/sports/soccer/{slug}/scoreboard", headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=4) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            for ev in data.get("events", []):
+                comps = ev.get("competitions", [])
+                if not comps:
+                    continue
+                competitors = comps[0].get("competitors", [])
+                if len(competitors) < 2:
+                    continue
+                eh, ea = "", ""
+                for c in competitors:
+                    tn = c.get("team", {}).get("displayName", "")
+                    if c.get("homeAway") == "home":
+                        eh = tn
+                    elif c.get("homeAway") == "away":
+                        ea = tn
+                if eh and ea:
+                    dt_raw = ev.get("date", "")
+                    hora_arg = ""
+                    try:
+                        dt_utc = datetime.datetime.strptime(dt_raw[:16], "%Y-%m-%dT%H:%M")
+                        dt_ar = dt_utc - datetime.timedelta(hours=3)
+                        hora_arg = dt_ar.strftime("%d/%m %H:%M hs")
+                    except Exception:
+                        hora_arg = dt_raw[:10]
+                    partidos.append((f"[{hora_arg}] {eh} vs {ea} ({slug})", eh, ea))
+        except Exception:
+            continue
+    return partidos
