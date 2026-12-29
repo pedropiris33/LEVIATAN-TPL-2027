@@ -26,7 +26,7 @@ COLS_BP = ["Fecha", "Liga", "Partido", "Seleccion", "Contexto_XI", "Marcador_FT"
 ARCHIVO_BP = "BASE_PROPIA.csv"
 
 LOGO_TRILOBO_SVG = """
-<svg viewBox="0 0 140 120" style="width:66px; height:58px; flex-shrink:0;">
+<svg viewBox="0 0 140 120" style="width:62px; height:54px; flex-shrink:0;">
   <defs>
     <linearGradient id="neonG" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#4ADE80"/>
@@ -87,18 +87,20 @@ def _limpiar_local(s):
 
 def enviar_telegram(texto):
     try:
-        tk = st.secrets.get("TELEGRAM_TOKEN", "").strip()
-        cid = st.secrets.get("TELEGRAM_CHAT_ID", "").strip()
+        tk = str(st.secrets.get("TELEGRAM_TOKEN", "")).strip().replace('"', '').replace("'", "")
+        if tk.lower().startswith("bot"):
+            tk = tk[3:]
+        cid = str(st.secrets.get("TELEGRAM_CHAT_ID", "")).strip().replace('"', '').replace("'", "")
         if not tk or not cid:
             st.warning("Falta TELEGRAM_TOKEN o TELEGRAM_CHAT_ID en Secrets de Streamlit.")
             return False
         u = "https://" + "api." + "telegram.org/bot" + tk + "/sendMessage"
-        payload = json.dumps({"chat_id": str(cid), "text": texto}).encode("utf-8")
+        payload = json.dumps({"chat_id": cid, "text": texto}).encode("utf-8")
         req = urllib.request.Request(u, data=payload, headers={"Content-Type": "application/json"})
         urllib.request.urlopen(req, timeout=6)
         return True
     except Exception as ex:
-        st.warning(f"Error Telegram: {ex}")
+        st.warning(f"Error Telegram ({ex}) — Revisar TELEGRAM_TOKEN en Secrets.")
         return False
 
 def cargar_base_local():
@@ -126,32 +128,34 @@ st.set_page_config(page_title="LEVIATAN AI 2027", page_icon="🐺", layout="cent
 
 st.markdown("""
 <style>
-.stApp { background-color: #0B111E; color: #F8FAFC; }
+.stApp { background-color: #0B111E; color: #F8FAFC; overflow-x: hidden; }
+.block-container { padding-left: 0.75rem !important; padding-right: 0.75rem !important; padding-top: 1.2rem !important; max-width: 100% !important; }
 label, p, span, div[data-testid="stMarkdownContainer"] { color: #F8FAFC !important; }
-input, select, textarea { color: #FFFFFF !important; background-color: #131C2E !important; border: 1px solid #2A3954 !important; border-radius: 8px !important; padding: 6px 8px !important; font-size: 14px !important; }
+div[data-baseweb="input"], div[data-baseweb="base-input"], div[data-testid="stNumberInput"], div[data-testid="stTextInput"] { min-width: 0 !important; width: 100% !important; max-width: 100% !important; }
+input, select, textarea { color: #FFFFFF !important; background-color: #131C2E !important; border: 1px solid #2A3954 !important; border-radius: 7px !important; padding: 5px 6px !important; font-size: 13px !important; min-width: 0 !important; width: 100% !important; text-align: center !important; }
 div[data-testid="stNumberInput"] button { display: none !important; }
-div[data-testid="stNumberInput"] > div { width: 100% !important; }
-div[data-testid="stVerticalBlock"] { gap: 0.45rem !important; }
-div[data-testid="stHorizontalBlock"] { flex-direction: row !important; flex-wrap: nowrap !important; align-items: center !important; gap: 6px !important; }
-div[data-testid="stHorizontalBlock"] > div[data-testid="column"] { min-width: 0 !important; flex: 1 1 0px !important; }
-button[kind="secondary"], button[kind="primary"] { background-color: #131C2E !important; color: #4ADE80 !important; border: 1px solid #4ADE80 !important; font-weight: 800 !important; border-radius: 10px !important; }
-div[data-baseweb="tab-list"] button { color: #94A3B8 !important; font-weight: 700 !important; font-size: 13px !important; }
+div[data-testid="stVerticalBlock"] { gap: 0.35rem !important; }
+div[data-testid="stHorizontalBlock"] { display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; align-items: center !important; gap: 6px !important; width: 100% !important; }
+div[data-testid="stHorizontalBlock"] > div[data-testid="column"], div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] { min-width: 0 !important; flex: 1 1 0% !important; width: auto !important; }
+button[kind="secondary"], button[kind="primary"] { background-color: #131C2E !important; color: #4ADE80 !important; border: 1px solid #4ADE80 !important; font-weight: 800 !important; border-radius: 10px !important; padding: 6px 10px !important; }
+div[data-baseweb="tab-list"] { gap: 8px !important; }
+div[data-baseweb="tab-list"] button { color: #94A3B8 !important; font-weight: 700 !important; font-size: 13px !important; padding: 6px 4px !important; }
 div[data-baseweb="tab-list"] button[aria-selected="true"] { color: #4ADE80 !important; border-bottom-color: #4ADE80 !important; }
-.dash-hdr { background: #111A2C; border: 1px solid #166534; border-radius: 14px; padding: 12px; margin-bottom: 8px; display: flex; align-items: center; gap: 12px; }
-.kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 8px; }
-.kpi-box { background: #111A2C; border: 1px solid #1E2D4A; border-radius: 12px; padding: 10px 12px; text-align: left; }
-.kpi-lbl { font-size: 10px; color: #94A3B8 !important; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; }
-.kpi-val { font-size: 22px; color: #F8FAFC !important; font-weight: 900; line-height: 1.15; margin-top: 2px; }
-.kpi-sub { font-size: 10px; color: #64748B !important; margin-top: 2px; }
-.stat-mid { text-align: center; font-size: 12px; font-weight: 700; color: #94A3B8 !important; padding-top: 4px; }
-.card-g { background: #0E231D; border: 1px solid #10B981; border-left: 5px solid #10B981; border-radius: 12px; padding: 12px; margin-bottom: 8px; }
-.card-y { background: #261D0D; border: 1px solid #F59E0B; border-left: 5px solid #F59E0B; border-radius: 12px; padding: 12px; margin-bottom: 8px; }
-.card-info { background: #111A2C; border: 1px solid #2A3954; border-radius: 12px; padding: 12px; margin-bottom: 8px; }
-.bdg-g { background: #10B981; color: #042F2E !important; font-weight: 900; padding: 2px 7px; border-radius: 6px; font-size: 10px; }
-.bdg-y { background: #F59E0B; color: #451A03 !important; font-weight: 900; padding: 2px 7px; border-radius: 6px; font-size: 10px; }
-.bdg-b { background: #4ADE80; color: #052E16 !important; font-weight: 900; padding: 2px 7px; border-radius: 6px; font-size: 10px; }
-.tit-pick { font-size: 17px; font-weight: 900; color: #FFFFFF !important; margin: 3px 0; }
-.det-txt { font-size: 12px; color: #CBD5E1 !important; line-height: 1.4; }
+.dash-hdr { background: #111A2C; border: 1px solid #166534; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
+.kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 8px; }
+.kpi-box { background: #111A2C; border: 1px solid #1E2D4A; border-radius: 10px; padding: 8px 10px; text-align: left; }
+.kpi-lbl { font-size: 9px; color: #94A3B8 !important; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; }
+.kpi-val { font-size: 19px; color: #F8FAFC !important; font-weight: 900; line-height: 1.15; margin-top: 1px; }
+.kpi-sub { font-size: 9px; color: #64748B !important; margin-top: 1px; }
+.stat-mid { text-align: center; font-size: 11px; font-weight: 700; color: #CBD5E1 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-g { background: #0E231D; border: 1px solid #10B981; border-left: 5px solid #10B981; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.card-y { background: #261D0D; border: 1px solid #F59E0B; border-left: 5px solid #F59E0B; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.card-info { background: #111A2C; border: 1px solid #2A3954; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.bdg-g { background: #10B981; color: #042F2E !important; font-weight: 900; padding: 2px 6px; border-radius: 5px; font-size: 10px; }
+.bdg-y { background: #F59E0B; color: #451A03 !important; font-weight: 900; padding: 2px 6px; border-radius: 5px; font-size: 10px; }
+.bdg-b { background: #4ADE80; color: #052E16 !important; font-weight: 900; padding: 2px 6px; border-radius: 5px; font-size: 10px; }
+.tit-pick { font-size: 16px; font-weight: 900; color: #FFFFFF !important; margin: 3px 0; }
+.det-txt { font-size: 12px; color: #CBD5E1 !important; line-height: 1.38; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -222,7 +226,7 @@ def dibujar_cancha_svg(local, visita, xi_l, xi_v, arbitro, col_l, col_v):
     pos_l = [(75,180),(155,60),(155,140),(155,220),(155,300),(235,110),(235,250),(315,70),(315,180),(315,290),(375,180)]
     pos_v = [(725,180),(645,60),(645,140),(645,220),(645,300),(565,110),(565,250),(485,70),(485,180),(485,290),(425,180)]
     svg = [
-        '<svg viewBox="0 0 800 360" style="width:100%; border-radius:12px; border:1px solid #166534; background:#14532D; margin-bottom:10px;">',
+        '<svg viewBox="0 0 800 360" style="width:100%; border-radius:10px; border:1px solid #166534; background:#14532D; margin-bottom:8px;">',
         '<rect x="15" y="15" width="770" height="330" fill="none" stroke="#86EFAC" stroke-width="2"/>',
         '<line x1="400" y1="15" x2="400" y2="345" stroke="#86EFAC" stroke-width="2"/>',
         '<circle cx="400" cy="180" r="45" fill="none" stroke="#86EFAC" stroke-width="2"/>',
@@ -592,7 +596,7 @@ n_rojos = int((df_bp["Estado_Final"] == "ROJO").sum()) if not df_bp.empty else 0
 n_auditados = n_verdes + n_rojos
 acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 
-st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V6.1</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Winsorizacion · Backtesting · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V6.2</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Winsorizacion · Backtesting · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
 
 st.markdown(f"""
 <div class="kpi-grid">
@@ -616,10 +620,10 @@ with tabs[0]:
 
     with st.expander("🩺 Bajas columna vertebral (opcional)"):
         cb1, cb2 = st.columns(2)
-        b_of_l = cb1.checkbox("Baja Ataque Local (-12%)")
-        b_df_l = cb1.checkbox("Baja Defensa Local (+12%)")
-        b_of_v = cb2.checkbox("Baja Ataque Visita (-12%)")
-        b_df_v = cb2.checkbox("Baja Defensa Visita (+12%)")
+        b_of_l = cb1.checkbox("Baja Ataque L (-12%)")
+        b_df_l = cb1.checkbox("Baja Defensa L (+12%)")
+        b_of_v = cb2.checkbox("Baja Ataque V (-12%)")
+        b_df_v = cb2.checkbox("Baja Defensa V (+12%)")
 
     res_l = buscar_equipo_global(db_ligas, txt_l, cod_filtro)
     res_v = buscar_equipo_global(db_ligas, txt_v, cod_filtro)
@@ -704,32 +708,32 @@ with tabs[0]:
             st.markdown(f'<div class="{cls}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>{tit}</b>{bdg}</div><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">Justa: <b>{cj}</b> (Valor &gt;= <b>{cv}</b>) · {det}</div></div>', unsafe_allow_html=True)
 
 with tabs[1]:
-    m_p = st.selectbox("Perfil Liga", ["A", "B", "C"], index=2)
-    h1, h2, h3 = st.columns([1.2, 1.4, 1.2])
-    m_l = h1.text_input("Local", "ZED FC", label_visibility="collapsed")
-    h2.markdown('<div class="stat-mid" style="color:#4ADE80 !important;">ESTADISTICAS BETANO</div>', unsafe_allow_html=True)
-    m_v = h3.text_input("Visita", "Smouha SC", label_visibility="collapsed")
+    m_p = st.selectbox("Perfil Liga", ["A", "B", "C"], index=2, label_visibility="collapsed")
+    h1, h2, h3 = st.columns([1.1, 1.3, 1.1])
+    m_l = h1.text_input("L", "ZED FC", label_visibility="collapsed")
+    h2.markdown('<div class="stat-mid" style="color:#4ADE80 !important;">ESTADISTICAS</div>', unsafe_allow_html=True)
+    m_v = h3.text_input("V", "Smouha SC", label_visibility="collapsed")
 
     def fila_betano(etiqueta, val_l, val_v, min_v, max_v, stp, key_p):
-        r1, r2, r3 = st.columns([1.1, 1.5, 1.1])
+        r1, r2, r3 = st.columns([1.0, 1.4, 1.0])
         vl = r1.number_input(etiqueta + " L", min_value=min_v, max_value=max_v, value=val_l, step=stp, key=key_p+"_l", label_visibility="collapsed")
         r2.markdown(f'<div class="stat-mid">{etiqueta}</div>', unsafe_allow_html=True)
         vv = r3.number_input(etiqueta + " V", min_value=min_v, max_value=max_v, value=val_v, step=stp, key=key_p+"_v", label_visibility="collapsed")
         return vl, vv
 
-    pj_l, pj_v = fila_betano("Partidos Jugados", 12, 12, 1, 50, 1, "pj")
-    gfl, gfv = fila_betano("Goles Anotados", 1.3, 0.6, 0.0, 5.0, 0.1, "gf")
-    gcl, gcv = fila_betano("Goles Concedidos", 1.2, 0.6, 0.0, 5.0, 0.1, "gc")
+    pj_l, pj_v = fila_betano("Partidos Jug.", 12, 12, 1, 50, 1, "pj")
+    gfl, gfv = fila_betano("Goles Anot.", 1.3, 0.6, 0.0, 5.0, 0.1, "gf")
+    gcl, gcv = fila_betano("Goles Conc.", 1.2, 0.6, 0.0, 5.0, 0.1, "gc")
     xgl, xgv = fila_betano("xGoles", 1.24, 0.86, 0.0, 5.0, 0.05, "xg")
     sotl, sotv = fila_betano("Tiros al Arco", 4.6, 2.3, 0.0, 15.0, 0.1, "sot")
-    desvl, desvv = fila_betano("Tiros Desviados", 4.7, 5.4, 0.0, 15.0, 0.1, "desv")
-    corl, corv = fila_betano("Tiros de Esquina", 4.6, 3.7, 0.0, 15.0, 0.1, "cor")
-    tarl, tarv = fila_betano("Tarjetas Amarillas", 1.4, 2.1, 0.0, 10.0, 0.1, "tar")
-    vil, viv = fila_betano("Vallas Invictas", 4, 6, 0, 30, 1, "vi")
+    desvl, desvv = fila_betano("Desviados", 4.7, 5.4, 0.0, 15.0, 0.1, "desv")
+    corl, corv = fila_betano("Corners", 4.6, 3.7, 0.0, 15.0, 0.1, "cor")
+    tarl, tarv = fila_betano("Amarillas", 1.4, 2.1, 0.0, 10.0, 0.1, "tar")
+    vil, viv = fila_betano("Vallas Inv.", 4, 6, 0, 30, 1, "vi")
 
     pk1, pk2 = st.columns(2)
-    pico_l = pk1.checkbox("Pico Inflado Local (-15%)")
-    pico_v = pk2.checkbox("Pico Inflado Visita (-15%)")
+    pico_l = pk1.checkbox("Pico L (-15%)")
+    pico_v = pk2.checkbox("Pico V (-15%)")
 
     if st.button("⚡ CALCULAR CON BETANO STATS", use_container_width=True):
         f_l = 0.85 if pico_l else 1.0
