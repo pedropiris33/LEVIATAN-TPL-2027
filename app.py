@@ -495,10 +495,11 @@ def auto_auditar_pendientes():
     pend = df_a[df_a["Estado_Final"] == "PENDIENTE"]
     if pend.empty:
         return
+    host = "https://" + "site.api." + "espn.com"
     slugs_rev = ["eng.1", "eng.2", "eng.3", "esp.1", "ita.1", "ita.2", "ita.3", "ger.1", "fra.1", "bel.1", "por.1", "por.2", "ned.1", "aus.1", "uefa.champions", "afc.champions", "sau.1", "egy.1", "arg.1", "bra.1"]
     eventos_fin = []
     for slug in slugs_rev:
-        u = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug, "scoreboard"])
+        u = f"{host}/apis/site/v2/sports/soccer/{slug}/scoreboard"
         try:
             req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=3) as resp:
@@ -528,7 +529,7 @@ def auto_auditar_pendientes():
             if (loc_q in eh or eh in loc_q) and (vis_q in ea or ea in vis_q):
                 cor_tot, sot_tot = 0, 0
                 try:
-                    us = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug, "summary"]) + "?event=" + str(ev_id)
+                    us = f"{host}/apis/site/v2/sports/soccer/{slug}/summary?event={ev_id}"
                     rs = urllib.request.Request(us, headers={"User-Agent": "Mozilla/5.0"})
                     with urllib.request.urlopen(rs, timeout=3) as r2:
                         sd = json.loads(r2.read().decode("utf-8"))
@@ -596,21 +597,21 @@ n_rojos = int((df_bp["Estado_Final"] == "ROJO").sum()) if not df_bp.empty else 0
 n_auditados = n_verdes + n_rojos
 acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 
-st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V7.1</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Datos Reales · H2H + Racha 5 · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V7.6</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Datos Reales · H2H + Racha 5 · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
 
 st.markdown(f"""
 <div class="kpi-grid">
   <div class="kpi-box"><div class="kpi-lbl">ANALIZADOS</div><div class="kpi-val">{n_analizados}</div><div class="kpi-sub">Registros propios</div></div>
   <div class="kpi-box"><div class="kpi-lbl">ACIERTOS ({acc_txt})</div><div class="kpi-val" style="color:#10B981 !important;">{n_verdes} <span style="font-size:13px;color:#94A3B8;">/ {n_auditados}</span></div><div class="kpi-sub">Solo auditorias VERDE</div></div>
   <div class="kpi-box"><div class="kpi-lbl">ERRORES</div><div class="kpi-val" style="color:#EF4444 !important;">{n_rojos}</div><div class="kpi-sub">Desviaciones auditadas</div></div>
-  <div class="kpi-box"><div class="kpi-lbl">BASE HISTORICA</div><div class="kpi-val" style="color:#4ADE80 !important;">{tot_partidos_db:,}</div><div class="kpi-sub">32 CSV + 50 Ligas Web</div></div>
+  <div class="kpi-box"><div class="kpi-lbl">BASE HISTORICA</div><div class="kpi-val" style="color:#4ADE80 !important;">{tot_partidos_db:,}</div><div class="kpi-sub">32 CSV + Ligas Web</div></div>
 </div>
 """, unsafe_allow_html=True)
 
 tabs = st.tabs(["📊 Calcular", "🛠️ Manual Betano", "🗂️ Base & Bot"])
 
 with tabs[0]:
-    opciones_liga = ["Todas / Auto + 50 Ligas Web ESPN"] + [f"{nom} [{cod}]" for nom, (cod, _) in LIGAS_COD.items()]
+    opciones_liga = ["Todas / Auto + Ligas Web ESPN"] + [f"{nom} [{cod}]" for nom, (cod, _) in LIGAS_COD.items()]
     sel_liga = st.selectbox("Competicion", opciones_liga, label_visibility="collapsed")
     cod_filtro = None if sel_liga.startswith("Todas") else sel_liga.split("[")[-1].replace("]", "")
 
@@ -685,7 +686,8 @@ with tabs[0]:
                 out = analizar_partido(eq_l, eq_v, sl_w, sv_w, perf_w, st.session_state.base_propia, xi_info, bt_global, False, h2h_btts_w, pen_m)
                 st.session_state.ultimo_scan = {"local": eq_l, "visita": eq_v, "liga": f"WEB:{web_res['slug']}", "nom_liga": f"Web ESPN ({web_res['slug']} · Perfil {perf_w})", "out": out, "xi": xi_info}
             else:
-                st.markdown('<div class="card-y"><b>⚠️ Sin CSV ni cartelera activa en ESPN. Cargalo en 🛠️ Manual Betano.</b></div>', unsafe_allow_html=True)
+                st.session_state.pop("ultimo_scan", None)
+                st.markdown('<div class="card-y"><b>⚠️ Liga sin CSV ni datos abiertos en ESPN. Cargalo en 🛠️ Manual Betano (15 seg).</b></div>', unsafe_allow_html=True)
 
         if "ultimo_scan" in st.session_state:
             sc_a = st.session_state.ultimo_scan
