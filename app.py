@@ -162,7 +162,7 @@ def cargar_base_local():
             pass
     df_sem = pd.read_csv(io.StringIO(SEMILLA_HOY))
     df_sem[COLS_BP].to_csv(ARCHIVO_BP, index=False)
-    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V8.5")
+    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V8.6")
     return df_sem[COLS_BP]
 
 def guardar_base_local(df):
@@ -297,36 +297,42 @@ def responder_chat_leviatan(pregunta, df_bp, df_eq, tot_db):
     groq_key = str(st.secrets.get("GROQ_API_KEY", "")).strip().replace('"', '').replace("'", "")
     err_ia = ""
     if groq_key:
-        try:
-            p = chr(46)
-            u_groq = f"https://api{p}groq{p}com/openai/v1/chat/completions"
-            payload_g = json.dumps({
-                "model": "llama-3.3-70b-versatile",
-                "messages": [
-                    {"role": "system", "content": sys_prompt},
-                    {"role": "user", "content": pregunta}
-                ],
-                "temperature": 0.35
-            }).encode("utf-8")
-            req_g = urllib.request.Request(u_groq, data=payload_g, headers={
-                "Authorization": f"Bearer {groq_key}",
-                "Content-Type": "application/json",
-                "User-Agent": "LEVIATAN-AI"
-            })
-            with urllib.request.urlopen(req_g, timeout=10) as resp_g:
-                dt_g = json.loads(resp_g.read().decode("utf-8"))
-                return dt_g["choices"][0]["message"]["content"]
-        except urllib.error.HTTPError as he:
-            err_ia = f"Groq HTTP {he.code}"
-        except Exception as ex:
-            err_ia = f"Groq: {str(ex)[:45]}"
+        p = chr(46)
+        u_groq = f"https://api{p}groq{p}com/openai/v1/chat/completions"
+        for mod_g in ["llama-3.1-8b-instant", "openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3-32b"]:
+            try:
+                payload_g = json.dumps({
+                    "model": mod_g,
+                    "messages": [
+                        {"role": "system", "content": sys_prompt},
+                        {"role": "user", "content": pregunta}
+                    ],
+                    "temperature": 0.35
+                }).encode("utf-8")
+                req_g = urllib.request.Request(u_groq, data=payload_g, headers={
+                    "Authorization": f"Bearer {groq_key}",
+                    "Content-Type": "application/json",
+                    "User-Agent": "LEVIATAN-AI"
+                })
+                with urllib.request.urlopen(req_g, timeout=10) as resp_g:
+                    dt_g = json.loads(resp_g.read().decode("utf-8"))
+                    txt_out = dt_g["choices"][0]["message"]["content"]
+                    if "<think>" in txt_out and "</think>" in txt_out:
+                        txt_out = txt_out.split("</think>")[-1].strip()
+                    return txt_out
+            except urllib.error.HTTPError as he:
+                err_ia = f"Groq({mod_g}) HTTP {he.code}"
+                continue
+            except Exception as ex:
+                err_ia = f"Groq: {str(ex)[:40]}"
+                continue
 
     gem_key = str(st.secrets.get("GEMINI_API_KEY", "")).strip().replace('"', '').replace("'", "")
     if gem_key:
         for mod_nom in ["gemini-2.5-flash", "gemini-2.5-flash-lite"]:
             try:
                 p = chr(46)
-                u_gem = f"https://generativelanguage{p}googleapis{p}com/v1beta/models/{mod_nom}:generateContent?key={gem_key}"
+                u_gem = f"https://generativelanguage{p}googleapis{p}com/v1/models/{mod_nom}:generateContent?key={gem_key}"
                 payload = json.dumps({"contents": [{"parts": [{"text": f"{sys_prompt}\n\nConsulta de Pedro: {pregunta}"}]}]}).encode("utf-8")
                 req = urllib.request.Request(u_gem, data=payload, headers={"Content-Type": "application/json"})
                 with urllib.request.urlopen(req, timeout=10) as resp:
@@ -799,7 +805,7 @@ n_auditados = n_verdes + n_rojos
 acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 gh_ok = bool(str(st.secrets.get("GITHUB_TOKEN", "")).strip())
 
-st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V8.5 {"☁️ CLOUD DB" if gh_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Groq Llama-70B + Gemini + Nube · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V8.6 {"☁️ CLOUD DB" if gh_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Groq Multi-IA + Gemini + Nube · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
 
 st.markdown(f"""
 <div class="kpi-grid">
@@ -1015,9 +1021,9 @@ with tabs[1]:
             st.markdown(f'<div class="{cls}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>{tit}</b>{bdg}</div><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">Justa: <b>{cj}</b> (Valor &gt;= <b>{cv}</b>) · {det}</div></div>', unsafe_allow_html=True)
 
 with tabs[2]:
-    st.markdown('<div class="card-info"><b>🐺 ASISTENTE TACTICO LEVIATAN AI</b><div class="det-txt">Potenciado por Groq Llama-3.3-70B + Web en vivo + Base Permanente.</div></div>', unsafe_allow_html=True)
+    st.markdown('<div class="card-info"><b>🐺 ASISTENTE TACTICO LEVIATAN AI</b><div class="det-txt">Potenciado por Groq Multi-IA + Gemini + Web en vivo + Base Permanente.</div></div>', unsafe_allow_html=True)
     if "chat_hist" not in st.session_state:
-        st.session_state.chat_hist = [{"rol": "ia", "txt": "🐺 Hola Pedro. Tengo conectados Groq Llama-3.3-70B, noticias web en vivo, la cartelera de hoy y tus 41,708 partidos CSV. ¿Que partido o equipo queres revisar?"}]
+        st.session_state.chat_hist = [{"rol": "ia", "txt": "🐺 Hola Pedro. Tengo conectados Groq Multi-IA, noticias web en vivo, la cartelera de hoy y tus 41,708 partidos CSV. ¿Que partido o equipo queres revisar?"}]
     for m_chat in st.session_state.chat_hist[-8:]:
         cls_c = "card-g" if m_chat["rol"] == "ia" else "card-info"
         st.markdown(f'<div class="{cls_c}"><div class="det-txt">{m_chat["txt"].replace(chr(10), "<br>")}</div></div>', unsafe_allow_html=True)
@@ -1039,19 +1045,19 @@ with tabs[3]:
             st.rerun()
     with c_t2:
         if st.button("📲 Probar Telegram", use_container_width=True):
-            if enviar_telegram("🐺 LEVIATAN AI 2027 · V8.5 Groq Llama-70B + Nube Activa ✅"):
+            if enviar_telegram("🐺 LEVIATAN AI 2027 · V8.6 Groq Multi-IA + Nube Activa ✅"):
                 st.markdown('<div class="card-g"><b>✅ Mensaje enviado a Telegram.</b></div>', unsafe_allow_html=True)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:6px;">📋 HISTORIAL DE PRONOSTICOS (NUBE PERMANENTE)</div>', unsafe_allow_html=True)
     if not st.session_state.base_propia.empty:
-        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v85")
+        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v86")
         if not ed.equals(st.session_state.base_propia):
             st.session_state.base_propia = ed
             guardar_base_local(ed)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:8px;">📚 EQUIPOS MANUALES GUARDADOS (BASE PROPIA)</div>', unsafe_allow_html=True)
     if not st.session_state.equipos_manual.empty:
-        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v85")
+        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v86")
         if not ed_eq.equals(st.session_state.equipos_manual):
             st.session_state.equipos_manual = ed_eq
             csv_eq = ed_eq.to_csv(index=False)
