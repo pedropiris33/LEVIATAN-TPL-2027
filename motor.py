@@ -304,7 +304,7 @@ def _coincide_equipo_espn(nombre_csv, nombre_espn):
 
 def _rango_fechas_espn():
     hoy = datetime.datetime.now()
-    fin = hoy + datetime.timedelta(days=2)
+    fin = hoy + datetime.timedelta(days=3)
     return f"{hoy.strftime('%Y%m%d')}-{fin.strftime('%Y%m%d')}"
 
 @st.cache_data(ttl=600)
