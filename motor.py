@@ -46,10 +46,10 @@ LIGAS_COD = {
 }
 
 SLUGS_ESPN = [
-    "eng.1", "eng.2", "eng.3", "eng.4", "eng.5", "esp.1", "esp.2",
+    "aus.1", "eng.1", "eng.2", "eng.3", "eng.4", "eng.5", "esp.1", "esp.2",
     "ita.1", "ita.2", "ita.3", "ger.1", "ger.2", "fra.1", "fra.2",
     "bel.1", "por.1", "por.2", "ned.1", "sco.1", "tur.1", "gre.1",
-    "aus.1", "egy.1", "sau.1", "jpn.1", "kor.1", "chn.1", "rsa.1",
+    "egy.1", "sau.1", "jpn.1", "kor.1", "chn.1", "rsa.1",
     "arg.1", "bra.1", "chi.1", "col.1", "uru.1", "par.1", "per.1", "ecu.1",
     "usa.1", "mex.1", "aut.1", "den.1", "sui.1", "swe.1", "nor.1", "pol.1",
     "uefa.champions", "uefa.europa", "uefa.europa.conf",
@@ -149,7 +149,7 @@ def obtener_colores_camiseta(equipo, es_local=True):
     e = _limpiar_txt(equipo)
     if any(k in e for k in ["arsenal", "liverpool", "man united", "bayern", "benfica", "nottingham", "braga", "ajax", "standard", "river"]):
         return ("#DA291C", "#FFFFFF")
-    if any(k in e for k in ["chelsea", "everton", "leicester", "rangers", "napoli", "inter", "porto", "boca", "gent", "sampdoria", "melbourne victory"]):
+    if any(k in e for k in ["chelsea", "everton", "leicester", "rangers", "napoli", "inter", "porto", "boca", "gent", "sampdoria", "melbourne"]):
         return ("#034694", "#FFFFFF")
     if any(k in e for k in ["man city", "celta", "coventry", "wycombe"]):
         return ("#6CABDD", "#FFFFFF")
@@ -296,15 +296,21 @@ def _coincide_equipo_espn(nombre_csv, nombre_espn):
         return False
     if a == b or a in b or b in a:
         return True
-    tokens_a = {t for t in a.split() if len(t) >= 4 and t not in {"city", "united", "town", "club", "real", "sporting", "calcio", "victory", "phoenix"}}
-    tokens_b = {t for t in b.split() if len(t) >= 4 and t not in {"city", "united", "town", "club", "real", "sporting", "calcio", "victory", "phoenix"}}
+    tokens_a = {t for t in a.split() if len(t) >= 4 and t not in {"city", "united", "town", "club", "real", "sporting", "calcio"}}
+    tokens_b = {t for t in b.split() if len(t) >= 4 and t not in {"city", "united", "town", "club", "real", "sporting", "calcio"}}
     if tokens_a and tokens_b and (tokens_a & tokens_b):
         return True
-    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.75
+    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.72
+
+def _rango_fechas_espn():
+    hoy = datetime.datetime.now()
+    fin = hoy + datetime.timedelta(days=2)
+    return f"{hoy.strftime('%Y%m%d')}-{fin.strftime('%Y%m%d')}"
 
 @st.cache_data(ttl=600)
 def buscar_contexto_espn(cod_liga, local, visita):
     slugs = [MAPA_LIGA_SLUG[cod_liga]] if cod_liga in MAPA_LIGA_SLUG else ([cod_liga] if "." in str(cod_liga) else SLUGS_ESPN)
+    rango = _rango_fechas_espn()
     res = {
         "arbitro": "Pendiente", "xi_confirmado": False,
         "xi_l": [], "xi_v": [], "bajas_l": [], "bajas_v": [],
@@ -316,7 +322,7 @@ def buscar_contexto_espn(cod_liga, local, visita):
     for slug in slugs:
         base_api = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug])
         try:
-            req = urllib.request.Request(base_api + "/scoreboard", headers={"User-Agent": "Mozilla/5.0"})
+            req = urllib.request.Request(base_api + f"/scoreboard?dates={rango}", headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=4) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             ev_id = None
@@ -417,10 +423,11 @@ def buscar_contexto_espn(cod_liga, local, visita):
 
 @st.cache_data(ttl=1800)
 def buscar_respaldo_web_espn(local, visita):
+    rango = _rango_fechas_espn()
     for slug in SLUGS_ESPN:
         base_api = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug])
         try:
-            req = urllib.request.Request(base_api + "/scoreboard", headers={"User-Agent": "Mozilla/5.0"})
+            req = urllib.request.Request(base_api + f"/scoreboard?dates={rango}", headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=4) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             for ev in data.get("events", []):
@@ -440,27 +447,51 @@ def buscar_respaldo_web_espn(local, visita):
                         ea, id_a = t_name, t_obj.get("id")
                 if _coincide_equipo_espn(local, eh) and _coincide_equipo_espn(visita, ea):
                     def _hist_tm(tid):
-                        gf, gc, racha_5, pts_5 = [], [], [], []
+                        gf, gc, racha_5, pts_5, rem_5, sot_5, cor_5 = [], [], [], [], [], [], []
                         r_s = urllib.request.Request(base_api + f"/teams/{tid}/schedule", headers={"User-Agent": "Mozilla/5.0"})
                         with urllib.request.urlopen(r_s, timeout=4) as rs:
                             s_json = json.loads(rs.read().decode("utf-8"))
-                        for e_p in s_json.get("events", []):
+                        completados = [e_p for e_p in s_json.get("events", []) if e_p.get("competitions", [{}])[0].get("status", {}).get("type", {}).get("completed", False)]
+                        for e_p in completados[-6:]:
                             cp = e_p.get("competitions", [{}])[0]
-                            if cp.get("status", {}).get("type", {}).get("completed", False):
-                                sc_v, opp_v = None, None
-                                for cm in cp.get("competitors", []):
-                                    if str(cm.get("team", {}).get("id")) == str(tid):
-                                        sc_v = float(cm.get("score", {}).get("value", 1))
-                                    else:
-                                        opp_v = float(cm.get("score", {}).get("value", 1))
-                                if sc_v is not None and opp_v is not None:
-                                    gf.append(sc_v)
-                                    gc.append(opp_v)
-                                    racha_5.append("G" if sc_v > opp_v else ("E" if sc_v == opp_v else "P"))
-                                    pts_5.append(3 if sc_v > opp_v else (1 if sc_v == opp_v else 0))
-                        return gf[-8:], gc[-8:], "-".join(racha_5[-5:]), pts_5[-8:]
-                    gfl, gcl, rl5, ptsl = _hist_tm(id_h)
-                    gfv, gcv, rv5, ptsv = _hist_tm(id_a)
+                            sc_v, opp_v = None, None
+                            for cm in cp.get("competitors", []):
+                                if str(cm.get("team", {}).get("id")) == str(tid):
+                                    sc_v = float(cm.get("score", {}).get("value", 1))
+                                else:
+                                    opp_v = float(cm.get("score", {}).get("value", 1))
+                            if sc_v is not None and opp_v is not None:
+                                gf.append(sc_v)
+                                gc.append(opp_v)
+                                racha_5.append("G" if sc_v > opp_v else ("E" if sc_v == opp_v else "P"))
+                                pts_5.append(3 if sc_v > opp_v else (1 if sc_v == opp_v else 0))
+                        for e_p in completados[-4:]:
+                            try:
+                                r_bx = urllib.request.Request(base_api + f"/summary?event={e_p.get('id')}", headers={"User-Agent": "Mozilla/5.0"})
+                                with urllib.request.urlopen(r_bx, timeout=3) as rbx:
+                                    b_json = json.loads(rbx.read().decode("utf-8"))
+                                rt_j, st_j, ct_j = 0.0, 0.0, 0.0
+                                for tm_b in b_json.get("boxscore", {}).get("teams", []):
+                                    for st_i in tm_b.get("statistics", []):
+                                        nm_s = st_i.get("name", "")
+                                        vl_s = float(st_i.get("displayValue", 0))
+                                        if nm_s == "totalShots":
+                                            rt_j += vl_s
+                                        elif nm_s == "shotsOnTarget":
+                                            st_j += vl_s
+                                        elif nm_s == "wonCorners":
+                                            ct_j += vl_s
+                                if rt_j > 0:
+                                    rem_5.append(rt_j)
+                                if st_j > 0:
+                                    sot_5.append(st_j)
+                                if ct_j > 0:
+                                    cor_5.append(ct_j)
+                            except Exception:
+                                pass
+                        return gf, gc, "-".join(racha_5[-5:]), pts_5, rem_5, sot_5, cor_5
+                    gfl, gcl, rl5, ptsl, reml, sotl, corl = _hist_tm(id_h)
+                    gfv, gcv, rv5, ptsv, remv, sotv, corv = _hist_tm(id_a)
                     perf_w = PERFIL_SLUG_WEB.get(slug, "B")
                     if len(gfl) >= 2 and len(gfv) >= 2:
                         return {
@@ -468,7 +499,10 @@ def buscar_respaldo_web_espn(local, visita):
                             "local": eh, "visita": ea,
                             "gfl": gfl, "gcl": gcl, "gfv": gfv, "gcv": gcv,
                             "racha_l": rl5, "racha_v": rv5,
-                            "ptsl": ptsl, "ptsv": ptsv
+                            "ptsl": ptsl, "ptsv": ptsv,
+                            "reml": reml, "remv": remv,
+                            "sotl": sotl, "sotv": sotv,
+                            "corl": corl, "corv": corv
                         }
         except Exception:
             continue
