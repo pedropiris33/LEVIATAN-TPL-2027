@@ -26,7 +26,7 @@ COLS_BP = ["Fecha", "Liga", "Partido", "Seleccion", "Contexto_XI", "Marcador_FT"
 ARCHIVO_BP = "BASE_PROPIA.csv"
 
 LOGO_TRILOBO_SVG = """
-<svg viewBox="0 0 140 120" style="width:78px; height:68px; flex-shrink:0;">
+<svg viewBox="0 0 140 120" style="width:66px; height:58px; flex-shrink:0;">
   <defs>
     <linearGradient id="neonG" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#4ADE80"/>
@@ -128,25 +128,30 @@ st.markdown("""
 <style>
 .stApp { background-color: #0B111E; color: #F8FAFC; }
 label, p, span, div[data-testid="stMarkdownContainer"] { color: #F8FAFC !important; }
-input, select, textarea { color: #FFFFFF !important; background-color: #131C2E !important; border: 1px solid #2A3954 !important; border-radius: 8px !important; }
+input, select, textarea { color: #FFFFFF !important; background-color: #131C2E !important; border: 1px solid #2A3954 !important; border-radius: 8px !important; padding: 6px 8px !important; font-size: 14px !important; }
+div[data-testid="stNumberInput"] button { display: none !important; }
+div[data-testid="stNumberInput"] > div { width: 100% !important; }
+div[data-testid="stVerticalBlock"] { gap: 0.45rem !important; }
+div[data-testid="stHorizontalBlock"] { flex-direction: row !important; flex-wrap: nowrap !important; align-items: center !important; gap: 6px !important; }
+div[data-testid="stHorizontalBlock"] > div[data-testid="column"] { min-width: 0 !important; flex: 1 1 0px !important; }
 button[kind="secondary"], button[kind="primary"] { background-color: #131C2E !important; color: #4ADE80 !important; border: 1px solid #4ADE80 !important; font-weight: 800 !important; border-radius: 10px !important; }
-div[data-baseweb="tab-list"] button { color: #94A3B8 !important; font-weight: 700 !important; font-size: 14px !important; }
+div[data-baseweb="tab-list"] button { color: #94A3B8 !important; font-weight: 700 !important; font-size: 13px !important; }
 div[data-baseweb="tab-list"] button[aria-selected="true"] { color: #4ADE80 !important; border-bottom-color: #4ADE80 !important; }
-.dash-hdr { background: #111A2C; border: 1px solid #166534; border-radius: 14px; padding: 14px; margin-bottom: 12px; display: flex; align-items: center; gap: 14px; }
-.kpi-box { background: #111A2C; border: 1px solid #1E2D4A; border-radius: 12px; padding: 10px; text-align: left; }
-.kpi-lbl { font-size: 10px; color: #94A3B8 !important; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; }
-.kpi-val { font-size: 20px; color: #F8FAFC !important; font-weight: 900; margin-top: 2px; }
+.dash-hdr { background: #111A2C; border: 1px solid #166534; border-radius: 14px; padding: 12px; margin-bottom: 8px; display: flex; align-items: center; gap: 12px; }
+.kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 8px; }
+.kpi-box { background: #111A2C; border: 1px solid #1E2D4A; border-radius: 12px; padding: 10px 12px; text-align: left; }
+.kpi-lbl { font-size: 10px; color: #94A3B8 !important; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; }
+.kpi-val { font-size: 22px; color: #F8FAFC !important; font-weight: 900; line-height: 1.15; margin-top: 2px; }
 .kpi-sub { font-size: 10px; color: #64748B !important; margin-top: 2px; }
-.card-g { background: #0E231D; border: 1px solid #10B981; border-left: 5px solid #10B981; border-radius: 12px; padding: 14px; margin-bottom: 10px; }
-.card-y { background: #261D0D; border: 1px solid #F59E0B; border-left: 5px solid #F59E0B; border-radius: 12px; padding: 14px; margin-bottom: 10px; }
-.card-r { background: #261014; border: 1px solid #EF4444; border-left: 5px solid #EF4444; border-radius: 12px; padding: 14px; margin-bottom: 10px; }
-.card-info { background: #111A2C; border: 1px solid #2A3954; border-radius: 12px; padding: 14px; margin-bottom: 10px; }
-.bdg-g { background: #10B981; color: #042F2E !important; font-weight: 900; padding: 3px 8px; border-radius: 6px; font-size: 11px; }
-.bdg-y { background: #F59E0B; color: #451A03 !important; font-weight: 900; padding: 3px 8px; border-radius: 6px; font-size: 11px; }
-.bdg-r { background: #EF4444; color: #FFFFFF !important; font-weight: 900; padding: 3px 8px; border-radius: 6px; font-size: 11px; }
-.bdg-b { background: #4ADE80; color: #052E16 !important; font-weight: 900; padding: 3px 8px; border-radius: 6px; font-size: 11px; }
-.tit-pick { font-size: 19px; font-weight: 900; color: #FFFFFF !important; margin: 4px 0; }
-.det-txt { font-size: 13px; color: #CBD5E1 !important; line-height: 1.45; }
+.stat-mid { text-align: center; font-size: 12px; font-weight: 700; color: #94A3B8 !important; padding-top: 4px; }
+.card-g { background: #0E231D; border: 1px solid #10B981; border-left: 5px solid #10B981; border-radius: 12px; padding: 12px; margin-bottom: 8px; }
+.card-y { background: #261D0D; border: 1px solid #F59E0B; border-left: 5px solid #F59E0B; border-radius: 12px; padding: 12px; margin-bottom: 8px; }
+.card-info { background: #111A2C; border: 1px solid #2A3954; border-radius: 12px; padding: 12px; margin-bottom: 8px; }
+.bdg-g { background: #10B981; color: #042F2E !important; font-weight: 900; padding: 2px 7px; border-radius: 6px; font-size: 10px; }
+.bdg-y { background: #F59E0B; color: #451A03 !important; font-weight: 900; padding: 2px 7px; border-radius: 6px; font-size: 10px; }
+.bdg-b { background: #4ADE80; color: #052E16 !important; font-weight: 900; padding: 2px 7px; border-radius: 6px; font-size: 10px; }
+.tit-pick { font-size: 17px; font-weight: 900; color: #FFFFFF !important; margin: 3px 0; }
+.det-txt { font-size: 12px; color: #CBD5E1 !important; line-height: 1.4; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -587,54 +592,49 @@ n_rojos = int((df_bp["Estado_Final"] == "ROJO").sum()) if not df_bp.empty else 0
 n_auditados = n_verdes + n_rojos
 acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 
-c_h1, c_h2 = st.columns([4, 1])
-with c_h1:
-    st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:1px;">SISTEMA AUTONOMO · BACKTESTING EMPIRICO + WINSORIZACION</div><div style="font-size:21px;font-weight:900;color:#F8FAFC;margin-top:2px;">LEVIATAN AI 2027 · V6</div><div style="font-size:11px;color:#94A3B8;margin-top:3px;">Direcciones OVER/UNDER Reales · Detector Caos · Abogado del Diablo</div></div></div>', unsafe_allow_html=True)
-with c_h2:
-    if st.button("🔄 Sync"):
-        auto_auditar_pendientes()
-        st.cache_data.clear()
-        st.rerun()
+st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V6.1</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Winsorizacion · Backtesting · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
 
-k1, k2, k3, k4, k5 = st.columns(5)
-k1.markdown(f'<div class="kpi-box"><div class="kpi-lbl">ANALIZADOS</div><div class="kpi-val">{n_analizados}</div><div class="kpi-sub">Propios</div></div>', unsafe_allow_html=True)
-k2.markdown(f'<div class="kpi-box"><div class="kpi-lbl">AUDITADOS</div><div class="kpi-val">{n_auditados}</div><div class="kpi-sub">Cerrados</div></div>', unsafe_allow_html=True)
-k3.markdown(f'<div class="kpi-box"><div class="kpi-lbl">ACIERTOS</div><div class="kpi-val" style="color:#10B981 !important;">{n_verdes}</div><div class="kpi-sub">Verdes</div></div>', unsafe_allow_html=True)
-k4.markdown(f'<div class="kpi-box"><div class="kpi-lbl">ERRORES</div><div class="kpi-val" style="color:#EF4444 !important;">{n_rojos}</div><div class="kpi-sub">Rojos</div></div>', unsafe_allow_html=True)
-k5.markdown(f'<div class="kpi-box"><div class="kpi-lbl">EFECTIVIDAD</div><div class="kpi-val" style="color:#4ADE80 !important;">{acc_txt}</div><div class="kpi-sub">{tot_partidos_db:,} DB</div></div>', unsafe_allow_html=True)
+st.markdown(f"""
+<div class="kpi-grid">
+  <div class="kpi-box"><div class="kpi-lbl">ANALIZADOS</div><div class="kpi-val">{n_analizados}</div><div class="kpi-sub">Registros propios</div></div>
+  <div class="kpi-box"><div class="kpi-lbl">ACIERTOS ({acc_txt})</div><div class="kpi-val" style="color:#10B981 !important;">{n_verdes} <span style="font-size:13px;color:#94A3B8;">/ {n_auditados}</span></div><div class="kpi-sub">Solo auditorias VERDE</div></div>
+  <div class="kpi-box"><div class="kpi-lbl">ERRORES</div><div class="kpi-val" style="color:#EF4444 !important;">{n_rojos}</div><div class="kpi-sub">Desviaciones auditadas</div></div>
+  <div class="kpi-box"><div class="kpi-lbl">BASE HISTORICA</div><div class="kpi-val" style="color:#4ADE80 !important;">{tot_partidos_db:,}</div><div class="kpi-sub">32 ligas CSV activas</div></div>
+</div>
+""", unsafe_allow_html=True)
 
-tabs = st.tabs(["📊 Calcular Partido", "🛠️ Manual", "🗂️ Auditoria & Base"])
+tabs = st.tabs(["📊 Calcular", "🛠️ Manual Betano", "🗂️ Base & Bot"])
 
 with tabs[0]:
     opciones_liga = ["Todas / Auto + Respaldo Web ESPN"] + [f"{nom} [{cod}]" for nom, (cod, _) in LIGAS_COD.items()]
-    sel_liga = st.selectbox("Competicion (Prioridad de busqueda)", opciones_liga)
+    sel_liga = st.selectbox("Competicion", opciones_liga, label_visibility="collapsed")
     cod_filtro = None if sel_liga.startswith("Todas") else sel_liga.split("[")[-1].replace("]", "")
 
     c1, c2 = st.columns(2)
     txt_l = c1.text_input("Local", value="Arsenal")
     txt_v = c2.text_input("Visita", value="Aston Villa")
 
-    with st.expander("🩺 Contexto prepartido · bajas columna vertebral (opcional)"):
+    with st.expander("🩺 Bajas columna vertebral (opcional)"):
         cb1, cb2 = st.columns(2)
-        b_of_l = cb1.checkbox("Baja Delantero / Enganche Local (-12%)")
-        b_df_l = cb1.checkbox("Baja Defensa / Arquero Local (+12% GC)")
-        b_of_v = cb2.checkbox("Baja Delantero / Enganche Visita (-12%)")
-        b_df_v = cb2.checkbox("Baja Defensa / Arquero Visita (+12% GC)")
+        b_of_l = cb1.checkbox("Baja Ataque Local (-12%)")
+        b_df_l = cb1.checkbox("Baja Defensa Local (+12%)")
+        b_of_v = cb2.checkbox("Baja Ataque Visita (-12%)")
+        b_df_v = cb2.checkbox("Baja Defensa Visita (+12%)")
 
     res_l = buscar_equipo_global(db_ligas, txt_l, cod_filtro)
     res_v = buscar_equipo_global(db_ligas, txt_v, cod_filtro)
 
     if isinstance(res_l, dict) and res_l.get("ambiguo"):
         cands_l = res_l["candidatos"]
-        idx_l = st.selectbox("Local ambiguo — elegi el equipo exacto:", range(len(cands_l)), format_func=lambda i: f"{cands_l[i][0]} ({cands_l[i][2]})")
+        idx_l = st.selectbox("Local exacto:", range(len(cands_l)), format_func=lambda i: f"{cands_l[i][0]} ({cands_l[i][2]})")
         res_l = cands_l[idx_l]
 
     if isinstance(res_v, dict) and res_v.get("ambiguo"):
         cands_v = res_v["candidatos"]
-        idx_v = st.selectbox("Visita ambigua — elegi el equipo exacto:", range(len(cands_v)), format_func=lambda i: f"{cands_v[i][0]} ({cands_v[i][2]})")
+        idx_v = st.selectbox("Visita exacta:", range(len(cands_v)), format_func=lambda i: f"{cands_v[i][0]} ({cands_v[i][2]})")
         res_v = cands_v[idx_v]
 
-    if st.button("🚀 ESCANEAR Y GUARDAR EN BASE PERMANENTE", use_container_width=True):
+    if st.button("🚀 ESCANEAR PARTIDO", use_container_width=True):
         pen_m = (0.88 if b_of_l else 1.0, 1.12 if b_df_l else 1.0, 0.88 if b_of_v else 1.0, 1.12 if b_df_v else 1.0)
         if res_l and res_v and not isinstance(res_l, dict) and not isinstance(res_v, dict):
             eq_l, cod_l, nom_l, perf_l, df_l = res_l
@@ -657,7 +657,7 @@ with tabs[0]:
                 out = analizar_partido(eq_l, eq_v, sl_w, sv_w, "C", st.session_state.base_propia, xi_info, bt_global, False, (None, 0), pen_m)
                 st.session_state.ultimo_scan = {"local": eq_l, "visita": eq_v, "liga": f"WEB:{web_res['slug']}", "nom_liga": f"Respaldo Web ESPN ({web_res['slug']})", "out": out, "xi": xi_info}
             else:
-                st.markdown('<div class="card-y"><b>⚠️ Partido sin CSV ni cartelera activa en ESPN. Ingresalo en 🛠️ Manual para obtener su direccion OVER/UNDER exacta.</b></div>', unsafe_allow_html=True)
+                st.markdown('<div class="card-y"><b>⚠️ Sin CSV ni cartelera hoy en ESPN. Cargalo en 🛠️ Manual Betano (15 seg).</b></div>', unsafe_allow_html=True)
 
         if "ultimo_scan" in st.session_state:
             sc_a = st.session_state.ultimo_scan
@@ -682,56 +682,56 @@ with tabs[0]:
         col_v = obtener_colores_camiseta(sc["visita"], False)
         st.markdown(dibujar_cancha_svg(sc["local"], sc["visita"], xi["xi_l"], xi["xi_v"], xi["arbitro"], col_l, col_v), unsafe_allow_html=True)
 
-        est_xi = "✅ XI Oficial Confirmado" if xi.get("xi_confirmado") else "⏳ XI Probable / Esperando planilla"
+        est_xi = "✅ XI Oficial" if xi.get("xi_confirmado") else "⏳ XI Probable"
         bajas_txt = ""
         if xi.get("bajas_l") or xi.get("bajas_v"):
             bl = ", ".join(xi.get("bajas_l", [])) or "Sin bajas"
             bv = ", ".join(xi.get("bajas_v", [])) or "Sin bajas"
-            bajas_txt = f"<br><b>🩺 Bajas/Dudas:</b> {sc['local']}: {bl} | {sc['visita']}: {bv}"
-        st.markdown(f'<div class="card-info"><b>{sc["nom_liga"]}</b> · <span class="bdg-b">{est_xi}</span><br><div class="det-txt" style="margin-top:6px;"><b>Regimen:</b> {out["regimen"]} · <b>Muestra:</b> {out["muestra"]}<br><b>Defensa GC:</b> {out["gc_l"]:.2f} vs {out["gc_v"]:.2f} · <b>GK:</b> {out["gk_l"]*100:.0f}% vs {out["gk_v"]*100:.0f}% · <b>IPA:</b> {out["ipa_l"]} vs {out["ipa_v"]}{bajas_txt}</div></div>', unsafe_allow_html=True)
+            bajas_txt = f"<br><b>🩺 Bajas:</b> {sc['local']}: {bl} | {sc['visita']}: {bv}"
+        st.markdown(f'<div class="card-info"><b>{sc["nom_liga"]}</b> · <span class="bdg-b">{est_xi}</span><br><div class="det-txt" style="margin-top:4px;"><b>Regimen:</b> {out["regimen"]} · <b>Muestra:</b> {out["muestra"]}<br><b>GC:</b> {out["gc_l"]:.2f} vs {out["gc_v"]:.2f} · <b>GK:</b> {out["gk_l"]*100:.0f}% vs {out["gk_v"]*100:.0f}% · <b>IPA:</b> {out["ipa_l"]} vs {out["ipa_v"]}{bajas_txt}</div></div>', unsafe_allow_html=True)
 
         narr_html = "<br>".join([f"• {linea}" for linea in out["narrativa"]])
-        st.markdown(f'<div class="card-info"><div style="font-weight:900;color:#4ADE80;margin-bottom:6px;">🧠 VEREDICTO TACTICO COMANDO POR COMANDO</div><div class="det-txt">{narr_html}</div></div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="card-info"><div style="font-weight:900;color:#4ADE80;margin-bottom:4px;">🧠 VEREDICTO TACTICO</div><div class="det-txt">{narr_html}</div></div>', unsafe_allow_html=True)
 
-        jug_html = "<br>".join([f"• <b>{nom}</b><br>&nbsp;&nbsp;↳ 1+ SOT: <b>{p1s:.0f}%</b> · 2+ SOT: <b>{p2s:.0f}%</b> | 1+ Gol: <b>{p1g:.0f}%</b> · 2+ Goles: <b>{p2g:.0f}%</b>" for p1s, p2s, p1g, p2g, nom in out["top_jug"]])
-        st.markdown(f'<div class="card-info" style="border-left:5px solid #4ADE80;"><div style="display:flex;justify-content:space-between;"><b>🎯 JUGADORES DESTACADOS (SOT Y GOL)</b><span class="bdg-b">TOP RADAR</span></div><div class="det-txt" style="margin-top:6px;">{jug_html}</div></div>', unsafe_allow_html=True)
+        jug_html = "<br>".join([f"• <b>{nom}</b> — 1+SOT: <b>{p1s:.0f}%</b> · 1+Gol: <b>{p1g:.0f}%</b>" for p1s, p2s, p1g, p2g, nom in out["top_jug"]])
+        st.markdown(f'<div class="card-info" style="border-left:5px solid #4ADE80;"><b>🎯 JUGADORES DESTACADOS</b><div class="det-txt" style="margin-top:4px;">{jug_html}</div></div>', unsafe_allow_html=True)
 
         for _, tit, sel, prob, det, est, stk in out["tarjetas"]:
             cls = "card-g" if est=="APROBADA" else "card-y"
-            bdg = f'<span class="bdg-g">🟢 {est} · {stk}</span>' if est=="APROBADA" else f'<span class="bdg-y">🟡 RESPONSABILIDAD · {stk}</span>'
+            bdg = f'<span class="bdg-g">🟢 {est} · {stk}</span>' if est=="APROBADA" else f'<span class="bdg-y">🟡 RESP · {stk}</span>'
             cj = round(100.0 / max(1.0, prob), 2)
             cv = round(cj * 1.04, 2)
-            st.markdown(f'<div class="{cls}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>{tit}</b>{bdg}</div><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">Cuota Justa: <b>{cj}</b> (Valor &gt;= <b>{cv}</b>) · {det}</div></div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="{cls}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>{tit}</b>{bdg}</div><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">Justa: <b>{cj}</b> (Valor &gt;= <b>{cv}</b>) · {det}</div></div>', unsafe_allow_html=True)
 
 with tabs[1]:
     m_p = st.selectbox("Perfil Liga", ["A", "B", "C"], index=2)
-    c1, c2 = st.columns(2)
-    with c1:
-        m_l = st.text_input("Local", "ZED FC")
-        pj_l = st.number_input("Partidos Jugados (L)", 1, 50, 12)
-        gfl = st.number_input("Goles Anotados (L)", 0.0, 5.0, 1.3, step=0.1)
-        gcl = st.number_input("Goles Concedidos (L)", 0.0, 5.0, 1.2, step=0.1)
-        xgl = st.number_input("xGoles (L)", 0.0, 5.0, 1.32, step=0.05)
-        sotl = st.number_input("Tiros al Arco (L)", 0.0, 15.0, 4.1, step=0.1)
-        desvl = st.number_input("Tiros Desviados (L)", 0.0, 15.0, 5.4, step=0.1)
-        corl = st.number_input("Tiros de Esquina (L)", 0.0, 15.0, 4.6, step=0.1)
-        tarl = st.number_input("Tarjetas Amarillas (L)", 0.0, 10.0, 2.5, step=0.1)
-        vil = st.number_input("Vallas Invictas (L)", 0, 30, 3)
-        pico_l = st.checkbox("Pico Inflado Local (-15%)")
-    with c2:
-        m_v = st.text_input("Visita", "Smouha SC")
-        pj_v = st.number_input("Partidos Jugados (V)", 1, 50, 12)
-        gfv = st.number_input("Goles Anotados (V)", 0.0, 5.0, 0.6, step=0.1)
-        gcv = st.number_input("Goles Concedidos (V)", 0.0, 5.0, 0.6, step=0.1)
-        xgv = st.number_input("xGoles (V)", 0.0, 5.0, 0.86, step=0.05)
-        sotv = st.number_input("Tiros al Arco (V)", 0.0, 15.0, 2.3, step=0.1)
-        desvv = st.number_input("Tiros Desviados (V)", 0.0, 15.0, 3.8, step=0.1)
-        corv = st.number_input("Tiros de Esquina (V)", 0.0, 15.0, 3.7, step=0.1)
-        tarv = st.number_input("Tarjetas Amarillas (V)", 0.0, 10.0, 2.4, step=0.1)
-        viv = st.number_input("Vallas Invictas (V)", 0, 30, 6)
-        pico_v = st.checkbox("Pico Inflado Visita (-15%)")
+    h1, h2, h3 = st.columns([1.2, 1.4, 1.2])
+    m_l = h1.text_input("Local", "ZED FC", label_visibility="collapsed")
+    h2.markdown('<div class="stat-mid" style="color:#4ADE80 !important;">ESTADISTICAS BETANO</div>', unsafe_allow_html=True)
+    m_v = h3.text_input("Visita", "Smouha SC", label_visibility="collapsed")
 
-    if st.button("⚡ CALCULAR CON ESTADISTICAS BETANO", use_container_width=True):
+    def fila_betano(etiqueta, val_l, val_v, min_v, max_v, stp, key_p):
+        r1, r2, r3 = st.columns([1.1, 1.5, 1.1])
+        vl = r1.number_input(etiqueta + " L", min_value=min_v, max_value=max_v, value=val_l, step=stp, key=key_p+"_l", label_visibility="collapsed")
+        r2.markdown(f'<div class="stat-mid">{etiqueta}</div>', unsafe_allow_html=True)
+        vv = r3.number_input(etiqueta + " V", min_value=min_v, max_value=max_v, value=val_v, step=stp, key=key_p+"_v", label_visibility="collapsed")
+        return vl, vv
+
+    pj_l, pj_v = fila_betano("Partidos Jugados", 12, 12, 1, 50, 1, "pj")
+    gfl, gfv = fila_betano("Goles Anotados", 1.3, 0.6, 0.0, 5.0, 0.1, "gf")
+    gcl, gcv = fila_betano("Goles Concedidos", 1.2, 0.6, 0.0, 5.0, 0.1, "gc")
+    xgl, xgv = fila_betano("xGoles", 1.24, 0.86, 0.0, 5.0, 0.05, "xg")
+    sotl, sotv = fila_betano("Tiros al Arco", 4.6, 2.3, 0.0, 15.0, 0.1, "sot")
+    desvl, desvv = fila_betano("Tiros Desviados", 4.7, 5.4, 0.0, 15.0, 0.1, "desv")
+    corl, corv = fila_betano("Tiros de Esquina", 4.6, 3.7, 0.0, 15.0, 0.1, "cor")
+    tarl, tarv = fila_betano("Tarjetas Amarillas", 1.4, 2.1, 0.0, 10.0, 0.1, "tar")
+    vil, viv = fila_betano("Vallas Invictas", 4, 6, 0, 30, 1, "vi")
+
+    pk1, pk2 = st.columns(2)
+    pico_l = pk1.checkbox("Pico Inflado Local (-15%)")
+    pico_v = pk2.checkbox("Pico Inflado Visita (-15%)")
+
+    if st.button("⚡ CALCULAR CON BETANO STATS", use_container_width=True):
         f_l = 0.85 if pico_l else 1.0
         f_v = 0.85 if pico_v else 1.0
         gf_ef_l = ((gfl * 0.6 + xgl * 0.4) * f_l) * max(0.82, 1.0 - (viv / max(1, pj_v)) * 0.25)
@@ -748,20 +748,21 @@ with tabs[1]:
         xi_m = {"arbitro": "Estadisticas Betano", "xi_confirmado": False, "xi_l": [], "xi_v": [], "fecha_partido": datetime.datetime.now().strftime("%Y-%m-%d")}
         out_m = analizar_partido(m_l, m_v, sl_m, sv_m, m_p, st.session_state.base_propia, xi_m, bt_global, False)
         narr_m = "<br>".join([f"• {linea}" for linea in out_m["narrativa"]])
-        st.markdown(f'<div class="card-info"><div style="font-weight:900;color:#4ADE80;margin-bottom:6px;">🧠 VEREDICTO BETANO STATS · {m_l} vs {m_v}</div><div class="det-txt">{narr_m}</div></div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="card-info"><div style="font-weight:900;color:#4ADE80;margin-bottom:4px;">🧠 VEREDICTO BETANO · {m_l} vs {m_v}</div><div class="det-txt">{narr_m}</div></div>', unsafe_allow_html=True)
         for _, tit, sel, prob, det, est, stk in out_m["tarjetas"]:
             cls = "card-g" if est=="APROBADA" else "card-y"
-            bdg = f'<span class="bdg-g">🟢 {est} · {stk}</span>' if est=="APROBADA" else f'<span class="bdg-y">🟡 RESPONSABILIDAD · {stk}</span>'
+            bdg = f'<span class="bdg-g">🟢 {est} · {stk}</span>' if est=="APROBADA" else f'<span class="bdg-y">🟡 RESP · {stk}</span>'
             cj = round(100.0 / max(1.0, prob), 2)
             cv = round(cj * 1.04, 2)
-            st.markdown(f'<div class="{cls}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>{tit}</b>{bdg}</div><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">Cuota Justa: <b>{cj}</b> (Valor &gt;= <b>{cv}</b>) · {det}</div></div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="{cls}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>{tit}</b>{bdg}</div><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">Justa: <b>{cj}</b> (Valor &gt;= <b>{cv}</b>) · {det}</div></div>', unsafe_allow_html=True)
 
 with tabs[2]:
     auto_auditar_pendientes()
     c_t1, c_t2 = st.columns(2)
     with c_t1:
-        if st.button("⚡ Auditar Marcadores", use_container_width=True):
+        if st.button("⚡ Auditar + Sync", use_container_width=True):
             auto_auditar_pendientes()
+            st.cache_data.clear()
             st.rerun()
     with c_t2:
         if st.button("📲 Probar Telegram", use_container_width=True):
