@@ -158,7 +158,7 @@ def cargar_base_local():
             pass
     df_sem = pd.read_csv(io.StringIO(SEMILLA_HOY))
     df_sem[COLS_BP].to_csv(ARCHIVO_BP, index=False)
-    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V8.1")
+    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V8.2")
     return df_sem[COLS_BP]
 
 def guardar_base_local(df):
@@ -258,21 +258,38 @@ def responder_chat_leviatan(pregunta, df_bp, df_eq, tot_db):
     r_tot = int((cerr["Estado_Final"] == "ROJO").sum()) if not cerr.empty else 0
     acc = f"{(v_tot / max(1, v_tot + r_tot))*100:.1f}%"
 
+    cart_list = [x[0] for x in obtener_cartelera_espn(None)[:25]]
+    cart_txt = "\n".join(cart_list) if cart_list else "Sin partidos abiertos en ESPN ahora"
+
     gem_key = str(st.secrets.get("GEMINI_API_KEY", "")).strip()
     if gem_key:
-        try:
-            p = chr(46)
-            u_gem = f"https://generativelanguage{p}googleapis{p}com/v1beta/models/gemini-2{p}0-flash:generateContent?key={gem_key}"
-            ult_part = df_bp.head(12).to_string(index=False) if not df_bp.empty else "Sin registros"
-            ult_eq = df_eq.head(12).to_string(index=False) if not df_eq.empty else "Sin equipos manuales"
-            ctx = f"Sos LEVIATAN AI 2027, analista deportivo experto. Base CSV: {tot_db} partidos. Historial propio auditado: {v_tot} VERDES, {r_tot} ROJOS ({acc}). Ultimos registros:\n{ult_part}\nEquipos guardados:\n{ult_eq}\nResponde directo, tactico y en espanol a: {pregunta}"
-            payload = json.dumps({"contents": [{"parts": [{"text": ctx}]}]}).encode("utf-8")
-            req = urllib.request.Request(u_gem, data=payload, headers={"Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                dt = json.loads(resp.read().decode("utf-8"))
-                return dt["candidates"][0]["content"]["parts"][0]["text"]
-        except Exception:
-            pass
+        for mod_nom in ["gemini-2.5-flash", "gemini-2.0-flash"]:
+            try:
+                p = chr(46)
+                u_gem = f"https://generativelanguage{p}googleapis{p}com/v1beta/models/{mod_nom}:generateContent?key={gem_key}"
+                ult_part = df_bp.head(12).to_string(index=False) if not df_bp.empty else "Sin registros"
+                ult_eq = df_eq.head(12).to_string(index=False) if not df_eq.empty else "Sin equipos manuales"
+                hora_ar = (datetime.datetime.utcnow() - datetime.timedelta(hours=3)).strftime("%d/%m/%Y %H:%M hs ARG")
+                ctx = (
+                    f"Sos LEVIATAN AI 2027, analista deportivo experto. Hora actual: {hora_ar}. "
+                    f"Base CSV: {tot_db} partidos. Historial propio auditado: {v_tot} VERDES, {r_tot} ROJOS ({acc}).\n"
+                    f"CARTELERA DE HOY EN ESPN (hora Argentina):\n{cart_txt}\n\n"
+                    f"ULTIMOS REGISTROS PROPIOS:\n{ult_part}\n\n"
+                    f"EQUIPOS MANUALES GUARDADOS:\n{ult_eq}\n\n"
+                    f"Responde directo, tactico y en espanol a Pedro: {pregunta}"
+                )
+                payload = json.dumps({"contents": [{"parts": [{"text": ctx}]}]}).encode("utf-8")
+                req = urllib.request.Request(u_gem, data=payload, headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(req, timeout=10) as resp:
+                    dt = json.loads(resp.read().decode("utf-8"))
+                    return dt["candidates"][0]["content"]["parts"][0]["text"]
+            except Exception:
+                continue
+
+    if any(k in q for k in ["juega", "partido", "hora", "hoy", "cartelera", "ahora"]):
+        if cart_list:
+            return "🐺 **Cartelera Activa Hoy (Hora ARG):**\n" + "\n".join([f"• {x}" for x in cart_list[:12]])
+        return "🐺 No hay partidos abiertos en ESPN justo en este momento; revisa la pestaña **Base** para ver los partidos en curso."
 
     if not df_eq.empty:
         for _, r in df_eq.iterrows():
@@ -280,19 +297,7 @@ def responder_chat_leviatan(pregunta, df_bp, df_eq, tot_db):
                 rem_t = float(r["SOT"]) + float(r["Desviados"]) + float(r["Bloqueados"])
                 return f"🐺 **Ficha Guardada de {r['Equipo']}** (Actualizada: {r['Ultima_Act']}):\n• **Goles:** {r['GF']} anotados / {r['GC']} concedidos (xG: {r['xG']})\n• **Disparos reales:** {rem_t:.1f}/partido ({r['SOT']} al arco · {r['Desviados']} fuera · {r['Bloqueados']} bloqueados)\n• **Córners:** {r['Corners']}/partido · **Amarillas:** {r['Amarillas']} · **Vallas Invictas:** {r['Vallas_Inv']} en {r['PJ']} PJ."
 
-    if not df_bp.empty:
-        for _, r in df_bp.iterrows():
-            for parte in _limpiar_local(r["Partido"]).split(" vs "):
-                if len(parte) >= 4 and parte in q:
-                    return f"🐺 **Registro Histórico de {r['Partido']} ({r['Fecha']}):**\n• **Selección:** {r['Seleccion']}\n• **Marcador Real:** {r['Marcador_FT']} · **Córners:** {r['Corners_Real']} · **SOT:** {r['SOT_Real']}\n• **Auditoría:** {r['Estado_Final']} ({r['Detalle_Patas']})"
-
-    if any(k in q for k in ["rojo", "fallo", "error", "perdi"]):
-        rojos = cerr[cerr["Estado_Final"] == "ROJO"].head(5) if not cerr.empty else pd.DataFrame()
-        if not rojos.empty:
-            lista = "\n".join([f"• {x['Fecha']} | {x['Partido']} ({x['Marcador_FT']}) -> {x['Detalle_Patas']}" for _, x in rojos.iterrows()])
-            return f"🐺 **Auditoría de Desviaciones ({r_tot} ROJOS sobre {v_tot+r_tot}):**\n{lista}\n\n*Lección del motor:* Los desvíos se concentraron en córners altos aislados y partidos rotos de >=6 goles."
-
-    return f"🐺 **Estado Actual LEVIATÁN AI 2027:**\n• **Efectividad auditada:** {v_tot} VERDES / {r_tot} ROJOS (**{acc}**)\n• **Base CSV histórica:** {tot_db:,} partidos\n• **Equipos propios guardados en nube:** {len(df_eq)} equipos\n\n*Preguntame por cualquier equipo guardado (ej. 'Melbourne', 'Wellington'), por los fallos recientes o pedime el resumen de hoy.*"
+    return f"🐺 **Estado Actual LEVIATÁN AI 2027:**\n• **Efectividad auditada:** {v_tot} VERDES / {r_tot} ROJOS (**{acc}**)\n• **Base CSV histórica:** {tot_db:,} partidos\n• **Equipos propios guardados en nube:** {len(df_eq)} equipos"
 
 def calcular_aprendizaje_ia(df_bp):
     w = {"goles": 1.0, "corners": 1.0, "doble": 1.0, "remates": 1.0, "tarjetas": 1.0, "alerta_flojos": []}
@@ -752,7 +757,7 @@ n_auditados = n_verdes + n_rojos
 acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 gh_ok = bool(str(st.secrets.get("GITHUB_TOKEN", "")).strip())
 
-st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V8.1 {"☁️ CLOUD DB" if gh_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Cartelera + Memoria Nube · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V8.2 {"☁️ CLOUD DB" if gh_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Gemini IA + Cartelera + Nube · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
 
 st.markdown(f"""
 <div class="kpi-grid">
@@ -968,9 +973,9 @@ with tabs[1]:
             st.markdown(f'<div class="{cls}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>{tit}</b>{bdg}</div><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">Justa: <b>{cj}</b> (Valor &gt;= <b>{cv}</b>) · {det}</div></div>', unsafe_allow_html=True)
 
 with tabs[2]:
-    st.markdown('<div class="card-info"><b>🐺 ASISTENTE TACTICO LEVIATAN AI</b><div class="det-txt">Consulta cualquier equipo guardado, partido auditado o resumen de efectividad.</div></div>', unsafe_allow_html=True)
+    st.markdown('<div class="card-info"><b>🐺 ASISTENTE TACTICO LEVIATAN AI</b><div class="det-txt">Consulta partidos en juego, cartelera del dia, equipos guardados o tu historial.</div></div>', unsafe_allow_html=True)
     if "chat_hist" not in st.session_state:
-        st.session_state.chat_hist = [{"rol": "ia", "txt": "🐺 Hola Pedro. Tengo conectada toda tu base permanente de GitHub y los 41,708 partidos CSV. ¿Que equipo o partido queres revisar?"}]
+        st.session_state.chat_hist = [{"rol": "ia", "txt": "🐺 Hola Pedro. Tengo conectada la cartelera en vivo de hoy, tu base permanente de GitHub y los 41,708 partidos CSV. ¿Que partido o equipo queres revisar?"}]
     for m_chat in st.session_state.chat_hist[-8:]:
         cls_c = "card-g" if m_chat["rol"] == "ia" else "card-info"
         st.markdown(f'<div class="{cls_c}"><div class="det-txt">{m_chat["txt"].replace(chr(10), "<br>")}</div></div>', unsafe_allow_html=True)
@@ -992,19 +997,19 @@ with tabs[3]:
             st.rerun()
     with c_t2:
         if st.button("📲 Probar Telegram", use_container_width=True):
-            if enviar_telegram("🐺 LEVIATAN AI 2027 · V8.1 Cartelera + Nube Activa ✅"):
+            if enviar_telegram("🐺 LEVIATAN AI 2027 · V8.2 Gemini + Cartelera + Nube Activa ✅"):
                 st.markdown('<div class="card-g"><b>✅ Mensaje enviado a Telegram.</b></div>', unsafe_allow_html=True)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:6px;">📋 HISTORIAL DE PRONOSTICOS (NUBE PERMANENTE)</div>', unsafe_allow_html=True)
     if not st.session_state.base_propia.empty:
-        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v81")
+        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v82")
         if not ed.equals(st.session_state.base_propia):
             st.session_state.base_propia = ed
             guardar_base_local(ed)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:8px;">📚 EQUIPOS MANUALES GUARDADOS (BASE PROPIA)</div>', unsafe_allow_html=True)
     if not st.session_state.equipos_manual.empty:
-        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v81")
+        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v82")
         if not ed_eq.equals(st.session_state.equipos_manual):
             st.session_state.equipos_manual = ed_eq
             csv_eq = ed_eq.to_csv(index=False)
