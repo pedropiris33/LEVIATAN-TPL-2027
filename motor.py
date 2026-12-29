@@ -307,10 +307,14 @@ def _rango_fechas_espn():
     fin = hoy + datetime.timedelta(days=3)
     return f"{hoy.strftime('%Y%m%d')}-{fin.strftime('%Y%m%d')}"
 
+def _host_espn():
+    return "https://" + "site.api." + "espn.com"
+
 @st.cache_data(ttl=600)
 def buscar_contexto_espn(cod_liga, local, visita):
     slugs = [MAPA_LIGA_SLUG[cod_liga]] if cod_liga in MAPA_LIGA_SLUG else ([cod_liga] if "." in str(cod_liga) else SLUGS_ESPN)
     rango = _rango_fechas_espn()
+    host = _host_espn()
     res = {
         "arbitro": "Pendiente", "xi_confirmado": False,
         "xi_l": [], "xi_v": [], "bajas_l": [], "bajas_v": [],
@@ -320,9 +324,9 @@ def buscar_contexto_espn(cod_liga, local, visita):
         "racha_l": "", "racha_v": "", "tabla_l": "", "tabla_v": "", "h2h_web": []
     }
     for slug in slugs:
-        base_api = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug])
+        base_api = f"{host}/apis/site/v2/sports/soccer/{slug}"
         try:
-            req = urllib.request.Request(base_api + f"/scoreboard?dates={rango}", headers={"User-Agent": "Mozilla/5.0"})
+            req = urllib.request.Request(f"{base_api}/scoreboard?dates={rango}", headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=4) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             ev_id = None
@@ -358,7 +362,7 @@ def buscar_contexto_espn(cod_liga, local, visita):
                             res["tabla_v"] = rec
                     break
             if ev_id:
-                req2 = urllib.request.Request(base_api + f"/summary?event={ev_id}", headers={"User-Agent": "Mozilla/5.0"})
+                req2 = urllib.request.Request(f"{base_api}/summary?event={ev_id}", headers={"User-Agent": "Mozilla/5.0"})
                 with urllib.request.urlopen(req2, timeout=4) as resp2:
                     sdata = json.loads(resp2.read().decode("utf-8"))
                 offs = sdata.get("gameInfo", {}).get("officials", [])
@@ -424,10 +428,11 @@ def buscar_contexto_espn(cod_liga, local, visita):
 @st.cache_data(ttl=1800)
 def buscar_respaldo_web_espn(local, visita):
     rango = _rango_fechas_espn()
+    host = _host_espn()
     for slug in SLUGS_ESPN:
-        base_api = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug])
+        base_api = f"{host}/apis/site/v2/sports/soccer/{slug}"
         try:
-            req = urllib.request.Request(base_api + f"/scoreboard?dates={rango}", headers={"User-Agent": "Mozilla/5.0"})
+            req = urllib.request.Request(f"{base_api}/scoreboard?dates={rango}", headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=4) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             for ev in data.get("events", []):
@@ -448,7 +453,7 @@ def buscar_respaldo_web_espn(local, visita):
                 if _coincide_equipo_espn(local, eh) and _coincide_equipo_espn(visita, ea):
                     def _hist_tm(tid):
                         gf, gc, racha_5, pts_5, rem_5, sot_5, cor_5 = [], [], [], [], [], [], []
-                        r_s = urllib.request.Request(base_api + f"/teams/{tid}/schedule", headers={"User-Agent": "Mozilla/5.0"})
+                        r_s = urllib.request.Request(f"{base_api}/teams/{tid}/schedule", headers={"User-Agent": "Mozilla/5.0"})
                         with urllib.request.urlopen(r_s, timeout=4) as rs:
                             s_json = json.loads(rs.read().decode("utf-8"))
                         completados = [e_p for e_p in s_json.get("events", []) if e_p.get("competitions", [{}])[0].get("status", {}).get("type", {}).get("completed", False)]
@@ -467,7 +472,7 @@ def buscar_respaldo_web_espn(local, visita):
                                 pts_5.append(3 if sc_v > opp_v else (1 if sc_v == opp_v else 0))
                         for e_p in completados[-4:]:
                             try:
-                                r_bx = urllib.request.Request(base_api + f"/summary?event={e_p.get('id')}", headers={"User-Agent": "Mozilla/5.0"})
+                                r_bx = urllib.request.Request(f"{base_api}/summary?event={e_p.get('id')}", headers={"User-Agent": "Mozilla/5.0"})
                                 with urllib.request.urlopen(r_bx, timeout=3) as rbx:
                                     b_json = json.loads(rbx.read().decode("utf-8"))
                                 rt_j, st_j, ct_j = 0.0, 0.0, 0.0
