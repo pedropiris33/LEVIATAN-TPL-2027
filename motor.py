@@ -225,6 +225,38 @@ def calcular_h2h_btts(df, local, visita):
     hits = sum(1 for i in range(n) if g_h[i] > 0 and g_a[i] > 0)
     return round((hits / float(n)) * 100.0, 1), n
 
+def calcular_promedio_arbitro(df, nombre_arb):
+    if df is None or df.empty or not nombre_arb or "Pendiente" in str(nombre_arb):
+        return None, 0
+    if not {"Referee", "HY", "AY"}.issubset(df.columns):
+        return None, 0
+    ape = _limpiar_txt(str(nombre_arb)).split()[-1]
+    if len(ape) < 3:
+        return None, 0
+    sub = df[df["Referee"].astype(str).apply(lambda x: ape in _limpiar_txt(x))].tail(20)
+    if sub.empty:
+        return None, 0
+    amar = (sub["HY"].fillna(0) + sub["AY"].fillna(0)).tolist()
+    return round(float(np.mean(amar)), 1), len(amar)
+
+def calcular_adn_tactico(df, equipo, es_local):
+    if df is None or df.empty or "HomeTeam" not in df.columns:
+        return {"piso_rem": 21.0, "adn": "ESTANDAR", "pct_1t": 45.0, "baja_ganando": False}
+    col = "HomeTeam" if es_local else "AwayTeam"
+    sub = df[df[col] == equipo].tail(10)
+    if sub.empty:
+        return {"piso_rem": 21.0, "adn": "ESTANDAR", "pct_1t": 45.0, "baja_ganando": False}
+    rem_tot = (sub["HS"].fillna(0) + sub["AS"].fillna(0)).tolist() if {"HS", "AS"}.issubset(sub.columns) else [21.0]
+    piso_rem = float(np.percentile(rem_tot, 20)) if len(rem_tot) >= 3 else float(np.mean(rem_tot))
+    pct_1t = 45.0
+    if {"FTHG", "FTAG", "HTHG", "HTAG"}.issubset(sub.columns):
+        g_1t = (sub["HTHG"].fillna(0) + sub["HTAG"].fillna(0)).sum()
+        g_ft = (sub["FTHG"].fillna(0) + sub["FTAG"].fillna(0)).sum()
+        if g_ft > 0:
+            pct_1t = round((g_1t / float(g_ft)) * 100.0, 1)
+    adn = "APLANADORA" if piso_rem >= 23.5 else ("ESPECULADOR" if piso_rem < 19.5 else "ESTANDAR")
+    return {"piso_rem": round(piso_rem, 1), "adn": adn, "pct_1t": pct_1t, "baja_ganando": (piso_rem < 21.5)}
+
 def calcular_fuerza_mercado_b365(df, equipo):
     if df is None or df.empty or "HomeTeam" not in df.columns:
         return 0.42, 0
@@ -400,7 +432,7 @@ def buscar_contexto_espn(cod_liga, local, visita):
         "penal_of_l": 1.0, "penal_def_l": 1.0, "penal_of_v": 1.0, "penal_def_v": 1.0,
         "fecha_partido": datetime.datetime.now().strftime("%Y-%m-%d"),
         "slug_encontrado": slugs[0] if slugs else "eng.1",
-        "racha_l": "", "racha_v": "", "tabla_l": "", "tabla_v": "", "h2h_web": []
+        "estado_partido": "pre"
     }
     for slug in slugs:
         base_api = f"{host}/apis/site/v2/sports/soccer/{slug}"
@@ -427,6 +459,7 @@ def buscar_contexto_espn(cod_liga, local, visita):
                     ev_id = ev.get("id")
                     res["fecha_partido"] = ev.get("date", "")[:10]
                     res["slug_encontrado"] = slug
+                    res["estado_partido"] = comps[0].get("status", {}).get("type", {}).get("state", "pre")
                     break
             if ev_id:
                 req2 = urllib.request.Request(f"{base_api}/summary?event={ev_id}", headers={"User-Agent": "Mozilla/5.0"})
