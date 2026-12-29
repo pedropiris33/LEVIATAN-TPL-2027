@@ -180,6 +180,7 @@ def cargar_csv_historico(cod):
                 ren = {"Home": "HomeTeam", "Away": "AwayTeam", "HG": "FTHG", "AG": "FTAG"}
                 df_t = df_t.rename(columns=ren)
                 if not df_t.empty and "HomeTeam" in df_t.columns:
+                    df_t["Temp_CSV"] = "VIGENTE"
                     return df_t.tail(1500)
             except Exception:
                 time.sleep(0.3)
@@ -193,6 +194,7 @@ def cargar_csv_historico(cod):
                     txt = resp.read().decode("latin-1", errors="ignore")
                 df_t = pd.read_csv(io.StringIO(txt), on_bad_lines="skip")
                 if not df_t.empty and "HomeTeam" in df_t.columns:
+                    df_t["Temp_CSV"] = temp
                     dfs.append(df_t)
                     break
             except Exception:
@@ -222,6 +224,31 @@ def calcular_h2h_btts(df, local, visita):
         return None, 0
     hits = sum(1 for i in range(n) if g_h[i] > 0 and g_a[i] > 0)
     return round((hits / float(n)) * 100.0, 1), n
+
+def calcular_fuerza_mercado_b365(df, equipo):
+    if df is None or df.empty or "HomeTeam" not in df.columns:
+        return 0.42, 0
+    n_vig = 0
+    if "Temp_CSV" in df.columns:
+        temps_unicas = [t for t in df["Temp_CSV"].dropna().unique()]
+        if temps_unicas:
+            t_act = temps_unicas[0]
+            sub_v = df[(df["Temp_CSV"] == t_act) & ((df["HomeTeam"] == equipo) | (df["AwayTeam"] == equipo))]
+            n_vig = len(sub_v)
+    sub = df[(df["HomeTeam"] == equipo) | (df["AwayTeam"] == equipo)].tail(10)
+    if sub.empty or not {"B365H", "B365D", "B365A"}.issubset(sub.columns):
+        return 0.42, n_vig
+    fuerzas = []
+    for _, r in sub.iterrows():
+        try:
+            bh, bd, ba = float(r["B365H"]), float(r["B365D"]), float(r["B365A"])
+            if bh > 1.0 and bd > 1.0 and ba > 1.0:
+                inv_s = (1.0/bh) + (1.0/bd) + (1.0/ba)
+                p_eq = (1.0/bh)/inv_s if r["HomeTeam"] == equipo else (1.0/ba)/inv_s
+                fuerzas.append(p_eq)
+        except Exception:
+            continue
+    return (float(np.mean(fuerzas)) if fuerzas else 0.42), n_vig
 
 def _buscar_en_competencia(df, cod, info, q_raw, q_alias):
     eqs = [str(e).strip() for e in pd.concat([df["HomeTeam"], df["AwayTeam"]]).dropna().unique()]
@@ -361,28 +388,6 @@ def obtener_cartelera_espn(cod_liga=None):
                         partidos.append((f"[{hora_arg}] {eh} vs {ea} ({slug})", eh, ea))
         except Exception:
             continue
-
-    if not cod_liga and str(st.secrets.get("API_FOOTBALL_KEY", "")).strip():
-        hoy_str = (datetime.datetime.utcnow() - datetime.timedelta(hours=3)).strftime("%Y-%m-%d")
-        af_data = _api_football_get(f"fixtures?date={hoy_str}&status=NS-1H-HT-2H")
-        if af_data and af_data.get("response"):
-            for fx in af_data["response"][:80]:
-                eh = fx.get("teams", {}).get("home", {}).get("name", "")
-                ea = fx.get("teams", {}).get("away", {}).get("name", "")
-                lg_n = fx.get("league", {}).get("name", "")
-                ct_n = fx.get("league", {}).get("country", "")
-                dt_raw = fx.get("fixture", {}).get("date", "")
-                hora_arg = ""
-                try:
-                    dt_utc = datetime.datetime.strptime(dt_raw[:16], "%Y-%m-%dT%H:%M")
-                    dt_ar = dt_utc - datetime.timedelta(hours=3)
-                    hora_arg = dt_ar.strftime("%d/%m %H:%M hs")
-                except Exception:
-                    hora_arg = dt_raw[:10]
-                clave = f"{_limpiar_txt(eh)}-{_limpiar_txt(ea)}"
-                if eh and ea and clave not in vistos:
-                    vistos.add(clave)
-                    partidos.append((f"[{hora_arg}] {eh} vs {ea} ({ct_n}: {lg_n})", eh, ea))
     return partidos
 
 @st.cache_data(ttl=600)
@@ -506,68 +511,6 @@ def buscar_respaldo_web_espn(local, visita):
                         return {"ok": True, "slug": slug, "perf": perf_w, "local": eh, "visita": ea, "gfl": gfl, "gcl": gcl, "gfv": gfv, "gcv": gcv, "ptsl": ptsl, "ptsv": ptsv, "reml": [], "remv": [], "sotl": [], "sotv": [], "corl": [], "corv": []}
         except Exception:
             continue
-
-    if str(st.secrets.get("API_FOOTBALL_KEY", "")).strip():
-        def _buscar_af_tm(nombre_eq):
-            q_enc = urllib.parse.quote(_limpiar_txt(nombre_eq))
-            dt_t = _api_football_get(f"teams?search={q_enc}")
-            if not dt_t or not dt_t.get("response"):
-                palabras = [w for w in _limpiar_txt(nombre_eq).split() if len(w) >= 4]
-                if palabras:
-                    dt_t = _api_football_get(f"teams?search={urllib.parse.quote(palabras[0])}")
-            if not dt_t or not dt_t.get("response"):
-                return None, nombre_eq, "B"
-            tm_obj = dt_t["response"][0]["team"]
-            tid = tm_obj["id"]
-            t_nom = tm_obj["name"]
-            pais = _limpiar_txt(tm_obj.get("country", ""))
-            perf_p = "C" if any(k in pais for k in ["egypt", "argentina", "greece", "uruguay"]) else ("A" if any(k in pais for k in ["australia", "germany", "netherlands", "england", "usa"]) else "B")
-            return tid, t_nom, perf_p
-
-        id_l, nom_l_af, perf_l_af = _buscar_af_tm(local)
-        id_v, nom_v_af, _ = _buscar_af_tm(visita)
-        if id_l and id_v:
-            def _ultimos_af(tid):
-                gf, gc, pts_a, rem_a, sot_a, cor_a = [], [], [], [], [], []
-                fx_d = _api_football_get(f"fixtures?team={tid}&last=6&status=FT")
-                if fx_d and fx_d.get("response"):
-                    for f_item in reversed(fx_d["response"]):
-                        is_h = (f_item["teams"]["home"]["id"] == tid)
-                        gh = float(f_item["goals"]["home"] or 0)
-                        ga = float(f_item["goals"]["away"] or 0)
-                        g_f = gh if is_h else ga
-                        g_c = ga if is_h else gh
-                        gf.append(g_f)
-                        gc.append(g_c)
-                        pts_a.append(3 if g_f > g_c else (1 if g_f == g_c else 0))
-                    for f_item in fx_d["response"][:3]:
-                        fid = f_item["fixture"]["id"]
-                        st_d = _api_football_get(f"fixtures/statistics?fixture={fid}")
-                        if st_d and st_d.get("response"):
-                            rt_j, st_j, ct_j = 0.0, 0.0, 0.0
-                            for tm_st in st_d["response"]:
-                                for item_s in tm_st.get("statistics", []):
-                                    tp = item_s.get("type", "")
-                                    vl = item_s.get("value") or 0
-                                    if isinstance(vl, (int, float)):
-                                        if tp == "Total Shots":
-                                            rt_j += float(vl)
-                                        elif tp == "Shots on Goal":
-                                            st_j += float(vl)
-                                        elif tp == "Corner Kicks":
-                                            ct_j += float(vl)
-                            if rt_j > 0:
-                                rem_a.append(rt_j)
-                            if st_j > 0:
-                                sot_a.append(st_j)
-                            if ct_j > 0:
-                                cor_a.append(ct_j)
-                return gf, gc, pts_a, rem_a, sot_a, cor_a
-
-            gfl, gcl, ptsl, reml, sotl, corl = _ultimos_af(id_l)
-            gfv, gcv, ptsv, remv, sotv, corv = _ultimos_af(id_v)
-            if len(gfl) >= 2 and len(gfv) >= 2:
-                return {"ok": True, "slug": "API-FOOTBALL", "perf": perf_l_af, "local": nom_l_af, "visita": nom_v_af, "gfl": gfl, "gcl": gcl, "gfv": gfv, "gcv": gcv, "ptsl": ptsl, "ptsv": ptsv, "reml": reml, "remv": remv, "sotl": sotl, "sotv": sotv, "corl": corl, "corv": corv}
     return {"ok": False}
 
 def winsorizar_y_tendencia(serie, media_liga, min_muestra=4):
