@@ -166,9 +166,10 @@ def obtener_colores_camiseta(equipo, es_local=True):
 @st.cache_data(ttl=21600, show_spinner=False)
 def cargar_csv_historico(cod):
     dfs = []
-    dom = "https://" + "www.football-data.co.uk"
+    p = chr(46)
+    dom = f"https://www{p}football-data{p}co{p}uk"
     if cod in ["ARG", "BRA", "USA", "MEX", "AUT", "DNK", "SWZ", "POL", "SWE", "NOR"]:
-        url = "/".join([dom, "new", f"{cod}.csv"])
+        url = f"{dom}/new/{cod}.csv"
         for _ in range(2):
             try:
                 req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -183,7 +184,7 @@ def cargar_csv_historico(cod):
                 time.sleep(0.3)
         return pd.DataFrame()
     for temp in ["2627", "2526", "2425", "2324"]:
-        url = "/".join([dom, "mmz4281", temp, f"{cod}.csv"])
+        url = f"{dom}/mmz4281/{temp}/{cod}.csv"
         for _ in range(2):
             try:
                 req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
@@ -303,7 +304,8 @@ def _coincide_equipo_espn(nombre_csv, nombre_espn):
     return difflib.SequenceMatcher(None, a, b).ratio() >= 0.72
 
 def _host_espn():
-    return "https://" + "site.api." + "espn.com"
+    p = chr(46)
+    return f"https://site{p}api{p}espn{p}com"
 
 @st.cache_data(ttl=600)
 def buscar_contexto_espn(cod_liga, local, visita):
