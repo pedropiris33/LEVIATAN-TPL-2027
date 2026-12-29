@@ -26,23 +26,23 @@ COLS_BP = ["Fecha", "Liga", "Partido", "Seleccion", "Contexto_XI", "Marcador_FT"
 ARCHIVO_BP = "BASE_PROPIA.csv"
 
 LOGO_TRILOBO_SVG = """
-<svg viewBox="0 0 140 120" style="width:62px; height:54px; flex-shrink:0;">
+<svg viewBox="0 0 140 124" style="width:82px; height:74px; flex-shrink:0;">
   <defs>
     <linearGradient id="neonG" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="#4ADE80"/>
       <stop offset="100%" stop-color="#16A34A"/>
     </linearGradient>
   </defs>
-  <polygon points="70,6 130,36 118,96 70,116 22,96 10,36" fill="#0F172A" stroke="url(#neonG)" stroke-width="3.5"/>
-  <polygon points="16,54 34,34 44,44 38,68 20,66" fill="#1E293B" stroke="#4ADE80" stroke-width="2"/>
-  <polygon points="26,52 33,50 31,56" fill="#4ADE80"/>
-  <polygon points="124,54 106,34 96,44 102,68 120,66" fill="#1E293B" stroke="#4ADE80" stroke-width="2"/>
-  <polygon points="114,52 107,50 109,56" fill="#4ADE80"/>
-  <polygon points="46,32 54,14 64,28 76,28 86,14 94,32 90,76 70,92 50,76" fill="#111827" stroke="#4ADE80" stroke-width="2.5"/>
-  <polygon points="56,48 65,52 58,56" fill="#4ADE80"/>
-  <polygon points="84,48 75,52 82,56" fill="#4ADE80"/>
-  <polygon points="65,68 75,68 70,75" fill="#4ADE80"/>
-  <text x="70" y="106" text-anchor="middle" fill="#4ADE80" font-size="11" font-weight="900" letter-spacing="1.5">LEVIATAN</text>
+  <polygon points="70,4 134,36 122,100 70,120 18,100 6,36" fill="#090F1C" stroke="url(#neonG)" stroke-width="4.5"/>
+  <polygon points="12,56 34,32 45,44 38,72 18,70" fill="#1E293B" stroke="#4ADE80" stroke-width="2.5"/>
+  <polygon points="24,53 33,50 30,58" fill="#4ADE80"/>
+  <polygon points="128,56 106,32 95,44 102,72 122,70" fill="#1E293B" stroke="#4ADE80" stroke-width="2.5"/>
+  <polygon points="116,53 107,50 110,58" fill="#4ADE80"/>
+  <polygon points="44,30 53,10 64,26 76,26 87,10 96,30 92,78 70,96 48,78" fill="#111827" stroke="#4ADE80" stroke-width="3"/>
+  <polygon points="54,48 65,53 56,58" fill="#4ADE80"/>
+  <polygon points="86,48 75,53 84,58" fill="#4ADE80"/>
+  <polygon points="64,70 76,70 70,78" fill="#4ADE80"/>
+  <text x="70" y="111" text-anchor="middle" fill="#4ADE80" font-size="12" font-weight="900" letter-spacing="1.6">LEVIATAN</text>
 </svg>
 """
 
@@ -134,19 +134,19 @@ label, p, span, div[data-testid="stMarkdownContainer"] { color: #F8FAFC !importa
 div[data-baseweb="input"], div[data-baseweb="base-input"], div[data-testid="stNumberInput"], div[data-testid="stTextInput"] { min-width: 0 !important; width: 100% !important; max-width: 100% !important; }
 input, select, textarea { color: #FFFFFF !important; background-color: #131C2E !important; border: 1px solid #2A3954 !important; border-radius: 7px !important; padding: 5px 6px !important; font-size: 13px !important; min-width: 0 !important; width: 100% !important; text-align: center !important; }
 div[data-testid="stNumberInput"] button { display: none !important; }
-div[data-testid="stVerticalBlock"] { gap: 0.35rem !important; }
+div[data-testid="stVerticalBlock"] { gap: 0.45rem !important; }
 div[data-testid="stHorizontalBlock"] { display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; align-items: center !important; gap: 6px !important; width: 100% !important; }
 div[data-testid="stHorizontalBlock"] > div[data-testid="column"], div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] { min-width: 0 !important; flex: 1 1 0% !important; width: auto !important; }
 button[kind="secondary"], button[kind="primary"] { background-color: #131C2E !important; color: #4ADE80 !important; border: 1px solid #4ADE80 !important; font-weight: 800 !important; border-radius: 10px !important; padding: 6px 10px !important; }
 div[data-baseweb="tab-list"] { gap: 8px !important; }
 div[data-baseweb="tab-list"] button { color: #94A3B8 !important; font-weight: 700 !important; font-size: 13px !important; padding: 6px 4px !important; }
 div[data-baseweb="tab-list"] button[aria-selected="true"] { color: #4ADE80 !important; border-bottom-color: #4ADE80 !important; }
-.dash-hdr { background: #111A2C; border: 1px solid #166534; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; display: flex; align-items: center; gap: 10px; }
-.kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 8px; }
-.kpi-box { background: #111A2C; border: 1px solid #1E2D4A; border-radius: 10px; padding: 8px 10px; text-align: left; }
-.kpi-lbl { font-size: 9px; color: #94A3B8 !important; font-weight: 800; letter-spacing: 0.4px; text-transform: uppercase; }
-.kpi-val { font-size: 19px; color: #F8FAFC !important; font-weight: 900; line-height: 1.15; margin-top: 1px; }
-.kpi-sub { font-size: 9px; color: #64748B !important; margin-top: 1px; }
+.dash-hdr { background: #111A2C; border: 1px solid #166534; border-radius: 14px; padding: 12px 14px; margin-bottom: 10px; display: flex; align-items: center; gap: 14px; }
+.kpi-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 10px; }
+.kpi-box { background: #111A2C; border: 1px solid #1E2D4A; border-radius: 12px; padding: 13px 14px; text-align: left; }
+.kpi-lbl { font-size: 10px; color: #94A3B8 !important; font-weight: 800; letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 6px; }
+.kpi-val { font-size: 22px; color: #F8FAFC !important; font-weight: 900; line-height: 1.2; margin-bottom: 5px; }
+.kpi-sub { font-size: 10px; color: #64748B !important; }
 .stat-mid { text-align: center; font-size: 11px; font-weight: 700; color: #CBD5E1 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-g { background: #0E231D; border: 1px solid #10B981; border-left: 5px solid #10B981; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
 .card-y { background: #261D0D; border: 1px solid #F59E0B; border-left: 5px solid #F59E0B; border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
@@ -596,7 +596,7 @@ n_rojos = int((df_bp["Estado_Final"] == "ROJO").sum()) if not df_bp.empty else 0
 n_auditados = n_verdes + n_rojos
 acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 
-st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V6.2</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Winsorizacion · Backtesting · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V6.3</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Winsorizacion · Backtesting · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
 
 st.markdown(f"""
 <div class="kpi-grid">
