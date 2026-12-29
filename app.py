@@ -6,9 +6,12 @@ import os
 import base64
 import datetime
 import urllib.request
+import urllib.parse
 import urllib.error
 import json
 import io
+import time
+import xml.etree.ElementTree as ET
 import unicodedata
 import importlib
 import motor
@@ -159,7 +162,7 @@ def cargar_base_local():
             pass
     df_sem = pd.read_csv(io.StringIO(SEMILLA_HOY))
     df_sem[COLS_BP].to_csv(ARCHIVO_BP, index=False)
-    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V8.3")
+    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V8.4")
     return df_sem[COLS_BP]
 
 def guardar_base_local(df):
@@ -253,6 +256,20 @@ def buscar_equipo_guardado(nombre):
             return row.to_dict()
     return None
 
+def _buscar_web_rss(consulta):
+    try:
+        p = chr(46)
+        q_enc = urllib.parse.quote(f"{consulta} futbol partido hoy")
+        url = f"https://news{p}google{p}com/rss/search?q={q_enc}&hl=es-419&gl=AR&ceid=AR:es-419"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            xml_txt = resp.read().decode("utf-8", errors="ignore")
+        root = ET.fromstring(xml_txt)
+        titulos = [it.find("title").text for it in root.findall(".//item")[:5] if it.find("title") is not None]
+        return "\n".join(titulos)
+    except Exception:
+        return ""
+
 def responder_chat_leviatan(pregunta, df_bp, df_eq, tot_db):
     q = _limpiar_local(pregunta)
     cerr = df_bp[df_bp["Estado_Final"].isin(["VERDE", "ROJO"])] if not df_bp.empty else pd.DataFrame()
@@ -262,11 +279,13 @@ def responder_chat_leviatan(pregunta, df_bp, df_eq, tot_db):
 
     cart_list = [x[0] for x in obtener_cartelera_espn(None)[:30]]
     cart_txt = "\n".join(cart_list) if cart_list else "Sin partidos abiertos en ESPN ahora"
+    web_txt = _buscar_web_rss(pregunta) if any(k in q for k in ["egipto", "arabia", "australia", "portugal", "hoy", "juega", "resultado", "vs"]) else ""
 
     gem_key = str(st.secrets.get("GEMINI_API_KEY", "")).strip().replace('"', '').replace("'", "")
     err_gem = ""
     if gem_key:
-        for mod_nom in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"]:
+        modelos_try = ["gemini-2.5-flash-lite", "gemini-2.0-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"]
+        for idx_m, mod_nom in enumerate(modelos_try):
             try:
                 p = chr(46)
                 u_gem = f"https://generativelanguage{p}googleapis{p}com/v1beta/models/{mod_nom}:generateContent?key={gem_key}"
@@ -277,6 +296,7 @@ def responder_chat_leviatan(pregunta, df_bp, df_eq, tot_db):
                     f"Sos LEVIATAN AI 2027, analista deportivo experto. Hora actual: {hora_ar}. "
                     f"Base CSV: {tot_db} partidos. Historial propio auditado: {v_tot} VERDES, {r_tot} ROJOS ({acc}).\n"
                     f"CARTELERA DE HOY EN ESPN (hora Argentina):\n{cart_txt}\n\n"
+                    f"NOTICIAS / PARTIDOS WEB RECIENTES:\n{web_txt}\n\n"
                     f"ULTIMOS REGISTROS PROPIOS:\n{ult_part}\n\n"
                     f"EQUIPOS MANUALES GUARDADOS:\n{ult_eq}\n\n"
                     f"Responde directo, tactico y en espanol a Pedro: {pregunta}"
@@ -288,16 +308,16 @@ def responder_chat_leviatan(pregunta, df_bp, df_eq, tot_db):
                     return dt["candidates"][0]["content"]["parts"][0]["text"]
             except urllib.error.HTTPError as he:
                 err_gem = f"HTTP {he.code}"
+                if he.code == 503 and idx_m < 2:
+                    time.sleep(1.2)
                 continue
             except Exception as ex:
                 err_gem = str(ex)[:60]
                 continue
 
-    if any(k in q for k in ["juega", "partido", "hora", "hoy", "cartelera", "ahora"]):
+    if any(k in q for k in ["juega", "hora", "cartelera", "ahora"]):
         if cart_list:
             return "🐺 **Cartelera Activa Hoy (Hora ARG):**\n" + "\n".join([f"• {x}" for x in cart_list[:12]])
-        return "🐺 No hay partidos abiertos en ESPN justo en este momento; revisa la pestaña **Base** para ver los partidos en curso."
-
     nota_g = f"\n*(Aviso Gemini: {err_gem})*" if err_gem else ("\n*(Falta GEMINI_API_KEY en Secrets)*" if not gem_key else "")
     return f"🐺 **Estado Actual LEVIATÁN AI 2027:**\n• **Efectividad auditada:** {v_tot} VERDES / {r_tot} ROJOS (**{acc}**)\n• **Base CSV histórica:** {tot_db:,} partidos\n• **Equipos propios guardados en nube:** {len(df_eq)} equipos{nota_g}"
 
@@ -759,7 +779,7 @@ n_auditados = n_verdes + n_rojos
 acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 gh_ok = bool(str(st.secrets.get("GITHUB_TOKEN", "")).strip())
 
-st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V8.3 {"☁️ CLOUD DB" if gh_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Gemini IA + Cartelera + Nube · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V8.4 {"☁️ CLOUD DB" if gh_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Gemini Lite + Web + Nube · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
 
 st.markdown(f"""
 <div class="kpi-grid">
@@ -999,19 +1019,19 @@ with tabs[3]:
             st.rerun()
     with c_t2:
         if st.button("📲 Probar Telegram", use_container_width=True):
-            if enviar_telegram("🐺 LEVIATAN AI 2027 · V8.3 Gemini + Cartelera + Nube Activa ✅"):
+            if enviar_telegram("🐺 LEVIATAN AI 2027 · V8.4 Gemini Lite + Web + Nube Activa ✅"):
                 st.markdown('<div class="card-g"><b>✅ Mensaje enviado a Telegram.</b></div>', unsafe_allow_html=True)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:6px;">📋 HISTORIAL DE PRONOSTICOS (NUBE PERMANENTE)</div>', unsafe_allow_html=True)
     if not st.session_state.base_propia.empty:
-        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v83")
+        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v84")
         if not ed.equals(st.session_state.base_propia):
             st.session_state.base_propia = ed
             guardar_base_local(ed)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:8px;">📚 EQUIPOS MANUALES GUARDADOS (BASE PROPIA)</div>', unsafe_allow_html=True)
     if not st.session_state.equipos_manual.empty:
-        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v83")
+        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v84")
         if not ed_eq.equals(st.session_state.equipos_manual):
             st.session_state.equipos_manual = ed_eq
             csv_eq = ed_eq.to_csv(index=False)
