@@ -186,7 +186,7 @@ def cargar_base_local():
             pass
     df_sem = pd.read_csv(io.StringIO(SEMILLA_HOY))
     df_sem[COLS_BP].to_csv(ARCHIVO_BP, index=False)
-    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V9.2")
+    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V9.3")
     return df_sem[COLS_BP]
 
 def guardar_base_local(df):
@@ -261,7 +261,7 @@ div[data-baseweb="tab-list"] button[aria-selected="true"] { color: #4ADE80 !impo
 .piz-mid { flex: 1; min-width: 0; }
 .piz-match { font-size: 14px; font-weight: 900; color: #FFFFFF !important; text-transform: uppercase; letter-spacing: 0.3px; }
 .piz-sub { font-size: 11px; color: #CBD5E1 !important; margin-top: 2px; }
-.piz-right { text-align: right; min-width: 115px; }
+.piz-right { text-align: right; min-width: 125px; }
 .piz-lbl { font-size: 9px; font-weight: 800; color: #93C5FD !important; letter-spacing: 0.6px; text-transform: uppercase; }
 .piz-pick { font-size: 13px; font-weight: 900; color: #4ADE80 !important; line-height: 1.15; margin-top: 2px; }
 .bdg-g { background: #10B981; color: #042F2E !important; font-weight: 900; padding: 2px 6px; border-radius: 5px; font-size: 10px; }
@@ -269,6 +269,7 @@ div[data-baseweb="tab-list"] button[aria-selected="true"] { color: #4ADE80 !impo
 .bdg-b { background: #4ADE80; color: #052E16 !important; font-weight: 900; padding: 2px 6px; border-radius: 5px; font-size: 10px; }
 .tit-pick { font-size: 16px; font-weight: 900; color: #FFFFFF !important; margin: 3px 0; }
 .det-txt { font-size: 12px; color: #CBD5E1 !important; line-height: 1.38; }
+.sug-amb { background: #3B2809; border: 1px solid #F59E0B; border-radius: 6px; padding: 4px 8px; margin-top: 5px; font-size: 11px; font-weight: 800; color: #FDE047 !important; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -522,6 +523,17 @@ def extraer_series_equipo(df, equipo, es_local, perf):
         "sot_tot": sot_tot, "tar_tot": tar_tot, "pts": pts, "no_pierde": no_pierde,
         "fuerza_mkt": f_mkt, "n_vig": n_vig, "adn": adn_info
     }
+def _signo_freno(proy, umbral, riesgo_baja=False, es_under=False):
+    if es_under:
+        margen = (umbral - proy) / max(0.5, umbral)
+    else:
+        margen = (proy - umbral) / max(0.5, umbral)
+    if riesgo_baja or margen < 0.16:
+        return "(-)", "Freno/Riesgo de recorte: NO subir linea"
+    if margen >= 0.30:
+        return "(+)", "Expansion con colchon real"
+    return "(=)", "Entra justo al limite: respetar umbral"
+
 def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_interliga=False, h2h_info=(None, 0), pen_man=(1.0, 1.0, 1.0, 1.0), df_ref=None):
     p = PERFILES[perf]
     w = calcular_aprendizaje_ia(df_bp)
@@ -623,7 +635,6 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
         return (sum(1 for x in arr if x > um) / len(arr) * 100.0) if arr else 72.0
 
     rl_o15, rv_o15 = rep(sl["goles_tot"], 1.5), rep(sv["goles_tot"], 1.5)
-    rl_o05, rv_o05 = rep(sl["goles_tot"], 0.5), rep(sv["goles_tot"], 0.5)
     rl_u35 = (sum(1 for x in sl["goles_tot"] if x < 3.5) / len(sl["goles_tot"]) * 100.0) if sl["goles_tot"] else 80.0
     rv_u35 = (sum(1 for x in sv["goles_tot"] if x < 3.5) / len(sv["goles_tot"]) * 100.0) if sv["goles_tot"] else 80.0
     rl_1t = rep(sl["goles_1t"], 0.5) if sl["goles_1t"] else 70.0
@@ -688,65 +699,77 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
     if not es_aplanadora:
         diablo_alertas.append(f"Freno Betano: No subir de {techo_rem} remates (Preferir SOT)")
 
+    sg_s, txt_s = _signo_freno(sot_tot, um_s, muestra_corta)
     st_s = "APROBADA" if (not muestra_corta and p_sot >= um_aprob and rl_s >= um_ind and rv_s >= um_ind) else "RESPONSABILIDAD"
-    tarjetas.append((0 if st_s=="APROBADA" else 1, "TIROS AL ARCO (SOT · PRIORIDAD)", f"OVER {um_s} SOT", p_sot, f"Proy:{sot_tot:.1f} · Ind:{rl_s:.0f}%/{rv_s:.0f}% · Max Betano: {um_s+1.0}", st_s, "Stake 2.5%" if st_s=="APROBADA" else "Stake 1%"))
+    tarjetas.append((0 if st_s=="APROBADA" else 1, "TIROS AL ARCO (SOT · PRIORIDAD)", f"OVER {um_s} SOT", p_sot, f"Proy: <b>{sot_tot:.1f} {sg_s}</b> · {txt_s} · Ind:{rl_s:.0f}%/{rv_s:.0f}%", st_s, "Stake 2.5%" if st_s=="APROBADA" else "Stake 1%", f"👉 SUGERENCIA: {txt_s} · Max {um_s+1.0} SOT"))
 
     tasa_banda = (cor_tot / max(10.0, rem_tot)) * 10.0
     if p_cor_ov >= p_cor_un:
+        sg_c, txt_c = _signo_freno(cor_tot, um_c, tasa_banda < 4.4)
         st_c = "APROBADA" if (p_cor_ov >= 80.0 and rl_c_ov >= 78.0 and rv_c_ov >= 78.0 and tasa_banda >= 4.4) else "RESPONSABILIDAD"
-        tarjetas.append((0 if st_c=="APROBADA" else 1, "DIRECCION CORNERS [OVER]", f"OVER {um_c} CORNERS", p_cor_ov, f"Proy:{cor_tot:.1f} · Banda:{tasa_banda:.1f}/10r · Max Betano: {um_c+1.0}", st_c, "Stake 2%" if st_c=="APROBADA" else "Stake 1%"))
+        tarjetas.append((0 if st_c=="APROBADA" else 1, "DIRECCION CORNERS [OVER]", f"OVER {um_c} CORNERS", p_cor_ov, f"Proy: <b>{cor_tot:.1f} {sg_c}</b> · {txt_c} · Banda:{tasa_banda:.1f}/10r", st_c, "Stake 2%" if st_c=="APROBADA" else "Stake 1%", f"👉 SUGERENCIA: {txt_c} · No pasar de {um_c+1.0} corners"))
     else:
+        sg_c, txt_c = _signo_freno(cor_tot, 10.5, abs(brecha) >= 14.0, es_under=True)
         st_c = "APROBADA" if (p_cor_un >= 80.0 and abs(brecha) < 14.0 and rl_c_un >= 78.0 and rv_c_un >= 78.0) else "RESPONSABILIDAD"
-        tarjetas.append((0 if st_c=="APROBADA" else 1, "DIRECCION CORNERS [UNDER]", "UNDER 10.5 CORNERS", p_cor_un, f"Proy:{cor_tot:.1f} · Anti-Asedio OK · BT:{bt_cor_u:.0f}%", st_c, "Stake 2%" if st_c=="APROBADA" else "Stake 1%"))
+        tarjetas.append((0 if st_c=="APROBADA" else 1, "DIRECCION CORNERS [UNDER]", "UNDER 10.5 CORNERS", p_cor_un, f"Proy: <b>{cor_tot:.1f} {sg_c}</b> · {txt_c} · BT:{bt_cor_u:.0f}%", st_c, "Stake 2%" if st_c=="APROBADA" else "Stake 1%", f"👉 SUGERENCIA: {txt_c} · Evitar si hay favorito dominante"))
 
-    adn_tag = "ADN Aplanadora (No baja ritmo)" if es_aplanadora else f"Ritmo Variable (🛑 Techo Betano: {techo_rem})"
+    sg_r, txt_r = _signo_freno(rem_tot, um_r, (not es_aplanadora) or muestra_corta)
+    adn_tag = "ADN Aplanadora" if es_aplanadora else f"Ritmo Variable (Techo {techo_rem})"
     st_r = "APROBADA" if (not muestra_corta and p_rem >= um_aprob and rl_r >= um_ind and rv_r >= um_ind) else "RESPONSABILIDAD"
-    tarjetas.append((0 if st_r=="APROBADA" else 1, "VOLUMEN REMATES", f"OVER {um_r} REMATES", p_rem, f"Proy:{rem_tot:.1f} · Ind:{rl_r:.0f}%/{rv_r:.0f}% · {adn_tag}", st_r, "Stake 2%" if st_r=="APROBADA" else "Stake 1%"))
+    tarjetas.append((0 if st_r=="APROBADA" else 1, "VOLUMEN REMATES", f"OVER {um_r} REMATES", p_rem, f"Proy: <b>{rem_tot:.1f} {sg_r}</b> · {txt_r} · {adn_tag}", st_r, "Stake 2%" if st_r=="APROBADA" else "Stake 1%", f"👉 SUGERENCIA: {txt_r} · Si Betano pide >{techo_rem}, cambiar por SOT"))
 
+    xg_tot = lam_l + lam_v
     tope_individual_ok = (lam_l <= 1.80) and (lam_v <= 1.80)
-    if (not caos_goles) and (not golpean_1t) and tope_individual_ok and ((lam_l + lam_v) <= 2.38) and p_u35 >= p_o15:
+    if (not caos_goles) and (not golpean_1t) and tope_individual_ok and (xg_tot <= 2.38) and p_u35 >= p_o15:
+        sg_g, txt_g = _signo_freno(xg_tot, 3.5, caos_goles or golpean_1t, es_under=True)
         st_g = "APROBADA" if (p_u35 >= um_aprob and rl_u35 >= um_ind and rv_u35 >= um_ind) else "RESPONSABILIDAD"
-        tarjetas.append((0 if st_g=="APROBADA" else 1, "DIRECCION GOLES [UNDER]", "UNDER 3.5 GOLES (o O0.5 + U4.5)", p_u35, f"xG:{lam_l+lam_v:.2f} · Rotos:{max(rotos_l,rotos_v):.0f}% · Ind:{rl_u35:.0f}%/{rv_u35:.0f}%", st_g, "Stake 3%" if st_g=="APROBADA" else "Stake 1.5%"))
+        tarjetas.append((0 if st_g=="APROBADA" else 1, "DIRECCION GOLES [UNDER]", "UNDER 3.5 GOLES (o O0.5 + U4.5)", p_u35, f"xG: <b>{xg_tot:.2f} {sg_g}</b> · {txt_g} · Ind:{rl_u35:.0f}%/{rv_u35:.0f}%", st_g, "Stake 3%" if st_g=="APROBADA" else "Stake 1.5%", f"👉 SUGERENCIA: {txt_g} · Usar solo Single (no combinar)"))
     else:
+        sg_g, txt_g = _signo_freno(xg_tot, 1.5, xg_tot < 1.95)
         st_g = "APROBADA" if (p_o15 >= um_aprob and rl_o15 >= um_ind and rv_o15 >= um_ind) else "RESPONSABILIDAD"
-        mot_g = "Caos >=4g" if caos_goles else ("Golpean 1T" if golpean_1t else f"xG:{lam_l+lam_v:.2f}")
-        tarjetas.append((0 if st_g=="APROBADA" else 1, "DIRECCION GOLES [OVER]", "OVER 1.5 GOLES", p_o15, f"{mot_g} · Ind:{rl_o15:.0f}%/{rv_o15:.0f}% · BT:{bt_o15:.0f}%", st_g, "Stake 3%" if st_g=="APROBADA" else "Stake 1.5%"))
+        tarjetas.append((0 if st_g=="APROBADA" else 1, "DIRECCION GOLES [OVER]", "OVER 1.5 GOLES", p_o15, f"xG: <b>{xg_tot:.2f} {sg_g}</b> · {txt_g} · Ind:{rl_o15:.0f}%/{rv_o15:.0f}%", st_g, "Stake 3%" if st_g=="APROBADA" else "Stake 1.5%", f"👉 SUGERENCIA: {txt_g} · Esperar gol temprano o cubrir O0.5"))
 
     if brecha >= 0:
+        sg_d = "(+)" if brecha >= 22.0 else ("(=)" if brecha >= 15.0 else "(-)")
         ok_1x = (not es_interliga) and (p_1x >= um_aprob) and (brecha >= 15.0) and (rl_1x >= um_ind)
         cj_1x = round(100.0 / max(1.0, p_1x), 2)
-        tarjetas.append((0 if ok_1x else 1, "RESULTADO / DOBLE OPORTUNIDAD", f"1X {local} (Justa >= {round(cj_1x*1.04,2)})", p_1x, f"1:{poi['p1']:.0f}% X:{poi['px']:.0f}% 2:{poi['p2']:.0f}% · Brecha:{brecha:+.0f} · Mkt:{fm_l*100:.0f}%/{fm_v*100:.0f}%", "APROBADA" if ok_1x else "RESPONSABILIDAD", "Stake 3%" if ok_1x else "Stake 1.5%"))
+        tarjetas.append((0 if ok_1x else 1, "RESULTADO / DOBLE OPORTUNIDAD", f"1X {local} (Justa >= {round(cj_1x*1.04,2)})", p_1x, f"Brecha: <b>{brecha:+.0f} {sg_d}</b> · 1:{poi['p1']:.0f}% X:{poi['px']:.0f}% 2:{poi['p2']:.0f}% · Mkt:{fm_l*100:.0f}%/{fm_v*100:.0f}%", "APROBADA" if ok_1x else "RESPONSABILIDAD", "Stake 3%" if ok_1x else "Stake 1.5%", "👉 SUGERENCIA: Partido parejo · No forzar ganador directo"))
     else:
+        sg_d = "(+)" if brecha <= -22.0 else ("(=)" if brecha <= -15.0 else "(-)")
         ok_x2 = (not es_interliga) and (p_x2 >= um_aprob) and (brecha <= -15.0) and (rv_x2 >= um_ind)
         cj_x2 = round(100.0 / max(1.0, p_x2), 2)
-        tarjetas.append((0 if ok_x2 else 1, "RESULTADO / DOBLE OPORTUNIDAD", f"X2 {visita} (Justa >= {round(cj_x2*1.04,2)})", p_x2, f"1:{poi['p1']:.0f}% X:{poi['px']:.0f}% 2:{poi['p2']:.0f}% · Brecha:{brecha:+.0f} · Mkt:{fm_l*100:.0f}%/{fm_v*100:.0f}%", "APROBADA" if ok_x2 else "RESPONSABILIDAD", "Stake 3%" if ok_x2 else "Stake 1.5%"))
+        tarjetas.append((0 if ok_x2 else 1, "RESULTADO / DOBLE OPORTUNIDAD", f"X2 {visita} (Justa >= {round(cj_x2*1.04,2)})", p_x2, f"Brecha: <b>{brecha:+.0f} {sg_d}</b> · 1:{poi['p1']:.0f}% X:{poi['px']:.0f}% 2:{poi['p2']:.0f}% · Mkt:{fm_l*100:.0f}%/{fm_v*100:.0f}%", "APROBADA" if ok_x2 else "RESPONSABILIDAD", "Stake 3%" if ok_x2 else "Stake 1.5%", "👉 SUGERENCIA: Visitante sin ventaja clara · No forzar X2"))
 
+    sg_t, txt_t = _signo_freno(tar_tot, um_t, arb_prom is None)
     st_tar = "APROBADA" if (p_tar >= 80.0 and rl_t >= 72.0 and rv_t >= 72.0) else "RESPONSABILIDAD"
-    tarjetas.append((0 if st_tar=="APROBADA" else 1, "TARJETAS / AMARILLAS", f"OVER {um_t} TARJETAS", p_tar, f"Proy:{tar_tot:.1f} amarillas · {arb_label}", st_tar, "Stake 2%" if st_tar=="APROBADA" else "Stake 1%"))
+    tarjetas.append((0 if st_tar=="APROBADA" else 1, "TARJETAS / AMARILLAS", f"OVER {um_t} TARJETAS", p_tar, f"Proy: <b>{tar_tot:.1f} {sg_t}</b> · {txt_t} · {arb_label}", st_tar, "Stake 2%" if st_tar=="APROBADA" else "Stake 1%", f"👉 SUGERENCIA: {txt_t} · Confirmar arbitro antes de entrar"))
 
     h2h_pct, h2h_n = h2h_info
     h2h_tag = f"H2H:{h2h_pct:.0f}%({h2h_n}j)" if h2h_pct is not None else "H2H:Sin previos"
     if p_btts_si >= p_btts_no:
+        sg_b = "(+)" if (p_btts_si >= 82.0 and ult4_l >= 75.0 and ult4_v >= 75.0) else ("(=)" if p_btts_si >= 75.0 else "(-)")
         st_b = "APROBADA" if (p_btts_si >= um_aprob and rl_btts >= 68.0 and rv_btts >= 68.0 and ult4_l >= 50.0 and ult4_v >= 50.0) else "RESPONSABILIDAD"
-        tarjetas.append((0 if st_b=="APROBADA" else 1, "AMBOS MARCAN [SI]", "BTTS — SI", p_btts_si, f"{h2h_tag} · Ult4:{ult4_l:.0f}%/{ult4_v:.0f}% · GK:{gk_l*100:.0f}%/{gk_v*100:.0f}%", st_b, "Stake 2.5%" if st_b=="APROBADA" else "Stake 1%"))
+        tarjetas.append((0 if st_b=="APROBADA" else 1, "AMBOS MARCAN [SI]", "BTTS — SI", p_btts_si, f"Tendencia: <b>{sg_b}</b> · {h2h_tag} · Ult4:{ult4_l:.0f}%/{ult4_v:.0f}% · GK:{gk_l*100:.0f}%/{gk_v*100:.0f}%", st_b, "Stake 2.5%" if st_b=="APROBADA" else "Stake 1%", "👉 SUGERENCIA: Riesgo de arco en cero · Preferir Over 1.5"))
     else:
+        sg_b = "(+)" if (p_btts_no >= 82.0 and min(gk_l, gk_v) >= 0.72) else ("(=)" if p_btts_no >= 75.0 else "(-)")
         st_b = "APROBADA" if (p_btts_no >= um_aprob and rl_btts_no >= um_ind and rv_btts_no >= um_ind) else "RESPONSABILIDAD"
-        tarjetas.append((0 if st_b=="APROBADA" else 1, "AMBOS MARCAN [NO]", "BTTS — NO", p_btts_no, f"{h2h_tag} · Asimetria/Bloque · GK:{gk_l*100:.0f}%/{gk_v*100:.0f}%", st_b, "Stake 2.5%" if st_b=="APROBADA" else "Stake 1%"))
+        tarjetas.append((0 if st_b=="APROBADA" else 1, "AMBOS MARCAN [NO]", "BTTS — NO", p_btts_no, f"Tendencia: <b>{sg_b}</b> · {h2h_tag} · GK:{gk_l*100:.0f}%/{gk_v*100:.0f}%", st_b, "Stake 2.5%" if st_b=="APROBADA" else "Stake 1%", "👉 SUGERENCIA: Un gol temprano rompe el BTTS No · Solo Single"))
 
+    sg_1t, txt_1t = _signo_freno(xg_tot * 0.45, 0.5, not golpean_1t)
     st_1t = "APROBADA" if (p_1t >= um_aprob and rl_1t >= um_ind and rv_1t >= um_ind) else "RESPONSABILIDAD"
-    tarjetas.append((0 if st_1t=="APROBADA" else 1, "PRIMER TIEMPO (1T)", "OVER 0.5 GOLES 1T", p_1t, f"Hist 1T:{rl_1t:.0f}%/{rv_1t:.0f}% · Goles 1T:{adn_l.get('pct_1t',45):.0f}%/{adn_v.get('pct_1t',45):.0f}%", st_1t, "Stake 2%" if st_1t=="APROBADA" else "Stake 1%"))
+    tarjetas.append((0 if st_1t=="APROBADA" else 1, "PRIMER TIEMPO (1T)", "OVER 0.5 GOLES 1T", p_1t, f"xG 1T: <b>{xg_tot*0.45:.2f} {sg_1t}</b> · {txt_1t} · Hist 1T:{rl_1t:.0f}%/{rv_1t:.0f}%", st_1t, "Stake 2%" if st_1t=="APROBADA" else "Stake 1%", f"👉 SUGERENCIA: {txt_1t} · Mejor en vivo al min 15"))
 
     tarjetas.sort(key=lambda x: (x[0], -x[3]))
     top_jug = calcular_jugadores_detallados(local, visita, xi_data, lam_l, lam_v, sf_l, sf_v)
-    verdes_txt = [f"{t[2]} ({t[3]:.0f}%)" for t in tarjetas if t[5] == "APROBADA"]
+    verdes_top = [t for t in tarjetas if t[5] == "APROBADA"][:2]
     flojos_str = " | ".join(w["alerta_flojos"]) if w["alerta_flojos"] else "Sin desviaciones criticas"
     diablo_str = " · ".join(diablo_alertas) if diablo_alertas else "Sin trampas de mercado detectadas"
     narrativa = [
         f"1. ADN TACTICO: {adn_tag} · Piso remates: {adn_l.get('piso_rem',21)}/{adn_v.get('piso_rem',21)} · Ataque 1T: {adn_l.get('pct_1t',45):.0f}%/{adn_v.get('pct_1t',45):.0f}%.",
-        f"2. ARBITRO Y DISCIPLINA: {arb_label} · Proy tarjetas: {tar_tot:.1f} · Muestra {nl}/{nv}j.",
+        f"2. ARBITRO Y DISCIPLINA: {arb_label} · Proy tarjetas: {tar_tot:.1f} {sg_t} · Muestra {nl}/{nv}j.",
         f"3. ABOGADO DEL DIABLO: {diablo_str}.",
         f"4. MEMORIA IA ({len(df_bp)}j PROPIOS): {flojos_str}.",
-        f"5. LECTURA TOP (1 SOLA PATA): {'🟢 ' + tarjetas[0][2] + f' ({tarjetas[0][3]:.0f}%)' if tarjetas[0][5]=='APROBADA' else '🟡 Operar en Responsabilidad (Stake 1%)'}"
+        f"5. LECTURA TOP ({len(verdes_top)} APROBADAS): {'🟢 ' + ' + '.join([f'{x[2]} ({x[3]:.0f}%)' for x in verdes_top]) if verdes_top else '🟡 Operar en Responsabilidad (Stake 1% · No combinar)'}"
     ]
     return {
         "regimen": regimen, "gc_l": gc_l_adj, "gc_v": gc_v_adj, "gk_l": gk_l, "gk_v": gk_v,
@@ -761,17 +784,18 @@ def _actualizar_pizarra_viva(local, visita, out, xi_info):
     st.session_state.pizarra_viva = [x for x in st.session_state.pizarra_viva if x["partido"] != part_id and x.get("estado") != "post"]
     if est_p == "post":
         return
-    top_t = out["tarjetas"][0]
-    if top_t[5] == "APROBADA" and top_t[3] >= 80.0:
-        dato_sub = out["arb_label"] if "TARJETA" in top_t[2].upper() else f"Proy: {out['sot_tot']:.1f} SOT · {out['cor_tot']:.1f} Cor · {out['arb_label']}"
+    verdes_top = [t for t in out["tarjetas"] if t[5] == "APROBADA" and t[3] >= 80.0][:2]
+    if verdes_top:
+        dato_sub = out["arb_label"] if any("TARJETA" in x[2].upper() for x in verdes_top) else f"Proy: {out['sot_tot']:.1f} SOT · {out['cor_tot']:.1f} Cor · {out['arb_label']}"
+        pick_txt = " + ".join([f"{x[2].split('(')[0].strip()} ({x[3]:.0f}%)" for x in verdes_top])
         st.session_state.pizarra_viva.append({
             "partido": part_id,
             "local": local,
             "visita": visita,
             "slug": xi_info.get("slug_encontrado", "eng.1"),
             "sub": dato_sub,
-            "pick": top_t[2].split("(")[0].strip(),
-            "prob": float(top_t[3]),
+            "pick": pick_txt,
+            "prob": float(verdes_top[0][3]),
             "estado": est_p
         })
 
@@ -941,7 +965,7 @@ n_auditados = n_verdes + n_rojos
 acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 gh_ok = bool(str(st.secrets.get("GITHUB_TOKEN", "")).strip())
 
-st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V9.2 {"☁️ CLOUD DB" if gh_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">ADN Tactico + Freno Betano + Pizarra · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V9.3 {"☁️ CLOUD DB" if gh_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Freno (+/=/-) + ADN Tactico + Pizarra · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
 
 st.markdown(f"""
 <div class="kpi-grid">
@@ -1063,12 +1087,13 @@ with tabs[0]:
         jug_html = "<br>".join([f"• <b>{nom}</b> — 1+SOT: <b>{p1s:.0f}%</b> · 1+Gol: <b>{p1g:.0f}%</b>" for p1s, p2s, p1g, p2g, nom in out["top_jug"]])
         st.markdown(f'<div class="card-info" style="border-left:5px solid #4ADE80;"><b>🎯 JUGADORES DESTACADOS</b><div class="det-txt" style="margin-top:4px;">{jug_html}</div></div>', unsafe_allow_html=True)
 
-        for _, tit, sel, prob, det, est, stk in out["tarjetas"]:
+        for _, tit, sel, prob, det, est, stk, sug in out["tarjetas"]:
             cls = "card-g" if est=="APROBADA" else "card-y"
             bdg = f'<span class="bdg-g">🟢 {est} · {stk}</span>' if est=="APROBADA" else f'<span class="bdg-y">🟡 RESP · {stk}</span>'
             cj = round(100.0 / max(1.0, prob), 2)
             cv = round(cj * 1.04, 2)
-            st.markdown(f'<div class="{cls}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>{tit}</b>{bdg}</div><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">Justa: <b>{cj}</b> (Valor &gt;= <b>{cv}</b>) · {det}</div></div>', unsafe_allow_html=True)
+            sug_html = f'<div class="sug-amb">{sug}</div>' if est != "APROBADA" else ""
+            st.markdown(f'<div class="{cls}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>{tit}</b>{bdg}</div><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">Justa: <b>{cj}</b> (Valor &gt;= <b>{cv}</b>) · {det}</div>{sug_html}</div>', unsafe_allow_html=True)
 
         with st.expander("🛑 FRENO ANTI-TRAMPA BETANO (Chequea si la linea que te piden es segura)"):
             fa1, fa2 = st.columns([1.4, 1.0])
@@ -1096,7 +1121,7 @@ with tabs[0]:
 
     _depurar_pizarra_finalizados()
     if st.session_state.pizarra_viva:
-        st.markdown('<div style="font-size:12px;font-weight:900;color:#4ADE80;margin:8px 0 4px 0;letter-spacing:0.6px;">🎯 PIZARRA RECOMENDADA EN VIVO (1 LECTURA TOP >= 80% POR PARTIDO)</div>', unsafe_allow_html=True)
+        st.markdown('<div style="font-size:12px;font-weight:900;color:#4ADE80;margin:8px 0 4px 0;letter-spacing:0.6px;">🎯 PIZARRA RECOMENDADA EN VIVO (1-2 LECTURAS TOP >= 80% POR PARTIDO)</div>', unsafe_allow_html=True)
         for i_pz, pz in enumerate(st.session_state.pizarra_viva, start=1):
             num_s = f"{i_pz:02d}"
             st.markdown(f"""
@@ -1107,7 +1132,7 @@ with tabs[0]:
                 <div class="piz-sub">{pz['sub']}</div>
               </div>
               <div class="piz-right">
-                <div class="piz-lbl">MI LECTURA ({pz['prob']:.0f}%)</div>
+                <div class="piz-lbl">MI LECTURA</div>
                 <div class="piz-pick">{pz['pick']}</div>
               </div>
             </div>
@@ -1197,12 +1222,13 @@ with tabs[1]:
         st.markdown('<div class="card-g"><b>☁️ Equipos y pronostico guardados permanentemente en GitHub.</b></div>', unsafe_allow_html=True)
         narr_m = "<br>".join([f"• {linea}" for linea in out_m["narrativa"]])
         st.markdown(f'<div class="card-info"><div style="font-weight:900;color:#4ADE80;margin-bottom:4px;">🧠 VEREDICTO MANUAL · {m_l} vs {m_v}</div><div class="det-txt">{narr_m}</div></div>', unsafe_allow_html=True)
-        for _, tit, sel, prob, det, est, stk in out_m["tarjetas"]:
+        for _, tit, sel, prob, det, est, stk, sug in out_m["tarjetas"]:
             cls = "card-g" if est=="APROBADA" else "card-y"
             bdg = f'<span class="bdg-g">🟢 {est} · {stk}</span>' if est=="APROBADA" else f'<span class="bdg-y">🟡 RESP · {stk}</span>'
             cj = round(100.0 / max(1.0, prob), 2)
             cv = round(cj * 1.04, 2)
-            st.markdown(f'<div class="{cls}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>{tit}</b>{bdg}</div><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">Justa: <b>{cj}</b> (Valor &gt;= <b>{cv}</b>) · {det}</div></div>', unsafe_allow_html=True)
+            sug_html = f'<div class="sug-amb">{sug}</div>' if est != "APROBADA" else ""
+            st.markdown(f'<div class="{cls}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>{tit}</b>{bdg}</div><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">Justa: <b>{cj}</b> (Valor &gt;= <b>{cv}</b>) · {det}</div>{sug_html}</div>', unsafe_allow_html=True)
 
 with tabs[2]:
     st.markdown('<div class="card-info"><b>🐺 ASISTENTE TACTICO LEVIATAN AI</b><div class="det-txt">Potenciado por Groq Multi-IA + Gemini + Web en vivo + Base Permanente.</div></div>', unsafe_allow_html=True)
@@ -1229,19 +1255,19 @@ with tabs[3]:
             st.rerun()
     with c_t2:
         if st.button("📲 Probar Telegram", use_container_width=True):
-            if enviar_telegram("🐺 LEVIATAN AI 2027 · V9.2 ADN Tactico + Freno Betano + Pizarra Activa ✅"):
+            if enviar_telegram("🐺 LEVIATAN AI 2027 · V9.3 Freno (+/=/-) + ADN Tactico + Pizarra Activa ✅"):
                 st.markdown('<div class="card-g"><b>✅ Mensaje enviado a Telegram.</b></div>', unsafe_allow_html=True)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:6px;">📋 HISTORIAL DE PRONOSTICOS (NUBE PERMANENTE)</div>', unsafe_allow_html=True)
     if not st.session_state.base_propia.empty:
-        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v92")
+        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v93")
         if not ed.equals(st.session_state.base_propia):
             st.session_state.base_propia = ed
             guardar_base_local(ed)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:8px;">📚 EQUIPOS MANUALES GUARDADOS (BASE PROPIA)</div>', unsafe_allow_html=True)
     if not st.session_state.equipos_manual.empty:
-        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v92")
+        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v93")
         if not ed_eq.equals(st.session_state.equipos_manual):
             st.session_state.equipos_manual = ed_eq
             csv_eq = ed_eq.to_csv(index=False)
