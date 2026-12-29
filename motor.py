@@ -49,9 +49,24 @@ SLUGS_ESPN = [
     "eng.1", "eng.2", "eng.3", "eng.4", "eng.5", "esp.1", "esp.2",
     "ita.1", "ita.2", "ita.3", "ger.1", "ger.2", "fra.1", "fra.2",
     "bel.1", "por.1", "por.2", "ned.1", "sco.1", "tur.1", "gre.1",
-    "uefa.champions", "uefa.europa", "conmebol.libertadores",
-    "afc.champions", "sau.1", "egy.1", "arg.1", "bra.1", "usa.1", "mex.1"
+    "aus.1", "egy.1", "sau.1", "jpn.1", "kor.1", "chn.1", "rsa.1",
+    "arg.1", "bra.1", "chi.1", "col.1", "uru.1", "par.1", "per.1", "ecu.1",
+    "usa.1", "mex.1", "aut.1", "den.1", "sui.1", "swe.1", "nor.1", "pol.1",
+    "uefa.champions", "uefa.europa", "uefa.europa.conf",
+    "conmebol.libertadores", "conmebol.sudamericana", "afc.champions", "caf.champions"
 ]
+
+PERFIL_SLUG_WEB = {
+    "aus.1": "A", "ned.1": "A", "ger.1": "A", "ger.2": "A", "eng.1": "A",
+    "bel.1": "A", "usa.1": "A", "aut.1": "A", "den.1": "A", "sui.1": "A",
+    "swe.1": "A", "nor.1": "A", "jpn.1": "A", "uefa.champions": "A",
+    "esp.1": "B", "ita.1": "B", "fra.1": "B", "por.1": "B", "bra.1": "B",
+    "mex.1": "B", "tur.1": "B", "eng.2": "B", "eng.3": "B", "sau.1": "B",
+    "chi.1": "B", "col.1": "B", "kor.1": "B", "conmebol.libertadores": "B",
+    "egy.1": "C", "arg.1": "C", "ita.2": "C", "ita.3": "C", "esp.2": "C",
+    "fra.2": "C", "gre.1": "C", "uru.1": "C", "par.1": "C", "per.1": "C",
+    "ecu.1": "C", "rsa.1": "C", "conmebol.sudamericana": "C"
+}
 
 MAPA_LIGA_SLUG = {
     "E0": "eng.1", "E1": "eng.2", "E2": "eng.3", "E3": "eng.4", "EC": "eng.5",
@@ -59,7 +74,9 @@ MAPA_LIGA_SLUG = {
     "I1": "ita.1", "I2": "ita.2", "SP1": "esp.1", "SP2": "esp.2",
     "D1": "ger.1", "D2": "ger.2", "F1": "fra.1", "F2": "fra.2",
     "B1": "bel.1", "P1": "por.1", "N1": "ned.1", "G1": "gre.1", "T1": "tur.1",
-    "ARG": "arg.1", "BRA": "bra.1", "USA": "usa.1", "MEX": "mex.1"
+    "AUT": "aut.1", "DNK": "den.1", "SWZ": "sui.1", "POL": "pol.1",
+    "SWE": "swe.1", "NOR": "nor.1", "ARG": "arg.1", "BRA": "bra.1",
+    "USA": "usa.1", "MEX": "mex.1"
 }
 
 PRIORIDAD_LIGAS = [
@@ -132,13 +149,13 @@ def obtener_colores_camiseta(equipo, es_local=True):
     e = _limpiar_txt(equipo)
     if any(k in e for k in ["arsenal", "liverpool", "man united", "bayern", "benfica", "nottingham", "braga", "ajax", "standard", "river"]):
         return ("#DA291C", "#FFFFFF")
-    if any(k in e for k in ["chelsea", "everton", "leicester", "rangers", "napoli", "inter", "porto", "boca", "gent", "sampdoria"]):
+    if any(k in e for k in ["chelsea", "everton", "leicester", "rangers", "napoli", "inter", "porto", "boca", "gent", "sampdoria", "melbourne victory"]):
         return ("#034694", "#FFFFFF")
     if any(k in e for k in ["man city", "celta", "coventry", "wycombe"]):
         return ("#6CABDD", "#FFFFFF")
     if any(k in e for k in ["real madrid", "tottenham", "sevilla", "swansea", "preston", "derby", "leeds", "fulham"]):
         return ("#FFFFFF", "#111827")
-    if any(k in e for k in ["dortmund", "villarreal", "watford", "oxford", "norwich", "hull", "wolves", "fenerbahce", "union sg", "mechelen"]):
+    if any(k in e for k in ["dortmund", "villarreal", "watford", "oxford", "norwich", "hull", "wolves", "fenerbahce", "union sg", "mechelen", "wellington"]):
         return ("#FDE100", "#111827")
     if any(k in e for k in ["celtic", "betis", "sporting", "sp lisbon", "plymouth", "hibernian"]):
         return ("#00954C", "#FFFFFF")
@@ -193,7 +210,7 @@ def cargar_todas_las_ligas():
 def calcular_h2h_btts(df, local, visita):
     if df is None or df.empty or "HomeTeam" not in df.columns:
         return None, 0
-    sub = df[((df["HomeTeam"] == local) & (df["AwayTeam"] == visita)) | ((df["HomeTeam"] == visita) & (df["AwayTeam"] == local))].tail(6)
+    sub = df[((df["HomeTeam"] == local) & (df["AwayTeam"] == visita)) | ((df["HomeTeam"] == visita) & (df["AwayTeam"] == local))].tail(5)
     if sub.empty:
         return None, 0
     g_h = sub["FTHG"].dropna().tolist()
@@ -279,24 +296,25 @@ def _coincide_equipo_espn(nombre_csv, nombre_espn):
         return False
     if a == b or a in b or b in a:
         return True
-    tokens_a = {t for t in a.split() if len(t) >= 4 and t not in {"city", "united", "town", "club", "real", "sporting", "calcio"}}
-    tokens_b = {t for t in b.split() if len(t) >= 4 and t not in {"city", "united", "town", "club", "real", "sporting", "calcio"}}
+    tokens_a = {t for t in a.split() if len(t) >= 4 and t not in {"city", "united", "town", "club", "real", "sporting", "calcio", "victory", "phoenix"}}
+    tokens_b = {t for t in b.split() if len(t) >= 4 and t not in {"city", "united", "town", "club", "real", "sporting", "calcio", "victory", "phoenix"}}
     if tokens_a and tokens_b and (tokens_a & tokens_b):
         return True
-    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.76
+    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.75
 
 @st.cache_data(ttl=600)
 def buscar_contexto_espn(cod_liga, local, visita):
-    slugs = [MAPA_LIGA_SLUG[cod_liga]] if cod_liga in MAPA_LIGA_SLUG else SLUGS_ESPN
+    slugs = [MAPA_LIGA_SLUG[cod_liga]] if cod_liga in MAPA_LIGA_SLUG else ([cod_liga] if "." in str(cod_liga) else SLUGS_ESPN)
     res = {
         "arbitro": "Pendiente", "xi_confirmado": False,
         "xi_l": [], "xi_v": [], "bajas_l": [], "bajas_v": [],
         "penal_of_l": 1.0, "penal_def_l": 1.0, "penal_of_v": 1.0, "penal_def_v": 1.0,
         "fecha_partido": datetime.datetime.now().strftime("%Y-%m-%d"),
-        "slug_encontrado": slugs[0] if slugs else "eng.1"
+        "slug_encontrado": slugs[0] if slugs else "eng.1",
+        "racha_l": "", "racha_v": "", "tabla_l": "", "tabla_v": "", "h2h_web": []
     }
     for slug in slugs:
-        base_api = "https://" + "espn.com" + slug
+        base_api = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug])
         try:
             req = urllib.request.Request(base_api + "/scoreboard", headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=4) as resp:
@@ -320,6 +338,18 @@ def buscar_contexto_espn(cod_liga, local, visita):
                     ev_id = ev.get("id")
                     res["fecha_partido"] = ev.get("date", "")[:10]
                     res["slug_encontrado"] = slug
+                    for c in competitors:
+                        f_str = c.get("form", "")
+                        rec = ""
+                        for st_r in c.get("records", []):
+                            if st_r.get("type") == "total":
+                                rec = st_r.get("summary", "")
+                        if c.get("homeAway") == "home":
+                            res["racha_l"] = f_str[-5:] if f_str else ""
+                            res["tabla_l"] = rec
+                        else:
+                            res["racha_v"] = f_str[-5:] if f_str else ""
+                            res["tabla_v"] = rec
                     break
             if ev_id:
                 req2 = urllib.request.Request(base_api + f"/summary?event={ev_id}", headers={"User-Agent": "Mozilla/5.0"})
@@ -328,6 +358,12 @@ def buscar_contexto_espn(cod_liga, local, visita):
                 offs = sdata.get("gameInfo", {}).get("officials", [])
                 if offs:
                     res["arbitro"] = offs[0].get("displayName", "Pendiente")
+                for h_grp in sdata.get("headToHeadGames", []):
+                    for ev_h in h_grp.get("events", [])[:5]:
+                        sc_h = ev_h.get("score", "")
+                        dt_h = ev_h.get("gameDate", "")[:10]
+                        if sc_h:
+                            res["h2h_web"].append(f"{dt_h}: {sc_h}")
                 for r in sdata.get("rosters", [])[:2]:
                     tm_nom = r.get("team", {}).get("displayName", "")
                     es_loc = (r.get("homeAway") == "home") or _coincide_equipo_espn(local, tm_nom)
@@ -382,7 +418,7 @@ def buscar_contexto_espn(cod_liga, local, visita):
 @st.cache_data(ttl=1800)
 def buscar_respaldo_web_espn(local, visita):
     for slug in SLUGS_ESPN:
-        base_api = "https://" + "espn.com" + slug
+        base_api = "/".join(["https://espn.com", "apis", "site", "v2", "sports", "soccer", slug])
         try:
             req = urllib.request.Request(base_api + "/scoreboard", headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=4) as resp:
@@ -403,8 +439,8 @@ def buscar_respaldo_web_espn(local, visita):
                     elif c.get("homeAway") == "away":
                         ea, id_a = t_name, t_obj.get("id")
                 if _coincide_equipo_espn(local, eh) and _coincide_equipo_espn(visita, ea):
-                    def _hist_tm(tid, es_loc):
-                        gf, gc = [], []
+                    def _hist_tm(tid):
+                        gf, gc, racha_5, pts_5 = [], [], [], []
                         r_s = urllib.request.Request(base_api + f"/teams/{tid}/schedule", headers={"User-Agent": "Mozilla/5.0"})
                         with urllib.request.urlopen(r_s, timeout=4) as rs:
                             s_json = json.loads(rs.read().decode("utf-8"))
@@ -414,18 +450,26 @@ def buscar_respaldo_web_espn(local, visita):
                                 sc_v, opp_v = None, None
                                 for cm in cp.get("competitors", []):
                                     if str(cm.get("team", {}).get("id")) == str(tid):
-                                        if (es_loc and cm.get("homeAway") == "home") or (not es_loc and cm.get("homeAway") == "away"):
-                                            sc_v = float(cm.get("score", {}).get("value", 1))
+                                        sc_v = float(cm.get("score", {}).get("value", 1))
                                     else:
                                         opp_v = float(cm.get("score", {}).get("value", 1))
                                 if sc_v is not None and opp_v is not None:
                                     gf.append(sc_v)
                                     gc.append(opp_v)
-                        return gf[-8:], gc[-8:]
-                    gfl, gcl = _hist_tm(id_h, True)
-                    gfv, gcv = _hist_tm(id_a, False)
-                    if len(gfl) >= 3 and len(gfv) >= 3:
-                        return {"ok": True, "slug": slug, "local": eh, "visita": ea, "gfl": gfl, "gcl": gcl, "gfv": gfv, "gcv": gcv}
+                                    racha_5.append("G" if sc_v > opp_v else ("E" if sc_v == opp_v else "P"))
+                                    pts_5.append(3 if sc_v > opp_v else (1 if sc_v == opp_v else 0))
+                        return gf[-8:], gc[-8:], "-".join(racha_5[-5:]), pts_5[-8:]
+                    gfl, gcl, rl5, ptsl = _hist_tm(id_h)
+                    gfv, gcv, rv5, ptsv = _hist_tm(id_a)
+                    perf_w = PERFIL_SLUG_WEB.get(slug, "B")
+                    if len(gfl) >= 2 and len(gfv) >= 2:
+                        return {
+                            "ok": True, "slug": slug, "perf": perf_w,
+                            "local": eh, "visita": ea,
+                            "gfl": gfl, "gcl": gcl, "gfv": gfv, "gcv": gcv,
+                            "racha_l": rl5, "racha_v": rv5,
+                            "ptsl": ptsl, "ptsv": ptsv
+                        }
         except Exception:
             continue
     return {"ok": False}
