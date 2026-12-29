@@ -302,18 +302,12 @@ def _coincide_equipo_espn(nombre_csv, nombre_espn):
         return True
     return difflib.SequenceMatcher(None, a, b).ratio() >= 0.72
 
-def _rango_fechas_espn():
-    hoy = datetime.datetime.now()
-    fin = hoy + datetime.timedelta(days=3)
-    return f"{hoy.strftime('%Y%m%d')}-{fin.strftime('%Y%m%d')}"
-
 def _host_espn():
     return "https://" + "site.api." + "espn.com"
 
 @st.cache_data(ttl=600)
 def buscar_contexto_espn(cod_liga, local, visita):
     slugs = [MAPA_LIGA_SLUG[cod_liga]] if cod_liga in MAPA_LIGA_SLUG else ([cod_liga] if "." in str(cod_liga) else SLUGS_ESPN)
-    rango = _rango_fechas_espn()
     host = _host_espn()
     res = {
         "arbitro": "Pendiente", "xi_confirmado": False,
@@ -326,7 +320,7 @@ def buscar_contexto_espn(cod_liga, local, visita):
     for slug in slugs:
         base_api = f"{host}/apis/site/v2/sports/soccer/{slug}"
         try:
-            req = urllib.request.Request(f"{base_api}/scoreboard?dates={rango}", headers={"User-Agent": "Mozilla/5.0"})
+            req = urllib.request.Request(f"{base_api}/scoreboard", headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=4) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             ev_id = None
@@ -427,12 +421,11 @@ def buscar_contexto_espn(cod_liga, local, visita):
 
 @st.cache_data(ttl=1800)
 def buscar_respaldo_web_espn(local, visita):
-    rango = _rango_fechas_espn()
     host = _host_espn()
     for slug in SLUGS_ESPN:
         base_api = f"{host}/apis/site/v2/sports/soccer/{slug}"
         try:
-            req = urllib.request.Request(f"{base_api}/scoreboard?dates={rango}", headers={"User-Agent": "Mozilla/5.0"})
+            req = urllib.request.Request(f"{base_api}/scoreboard", headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=4) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             for ev in data.get("events", []):
