@@ -20,7 +20,7 @@ from motor import (
     winsorizar_y_tendencia, calibrar,
     ejecutar_backtesting_global,
     matriz_poisson_dc, simulacion_montecarlo,
-    obtener_colores_camiseta
+    obtener_colores_camiseta, obtener_cartelera_espn
 )
 
 COLS_BP = ["Fecha", "Liga", "Partido", "Seleccion", "Contexto_XI", "Marcador_FT", "Corners_Real", "SOT_Real", "Detalle_Patas", "Estado_Final"]
@@ -158,7 +158,7 @@ def cargar_base_local():
             pass
     df_sem = pd.read_csv(io.StringIO(SEMILLA_HOY))
     df_sem[COLS_BP].to_csv(ARCHIVO_BP, index=False)
-    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V8")
+    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V8.1")
     return df_sem[COLS_BP]
 
 def guardar_base_local(df):
@@ -752,7 +752,7 @@ n_auditados = n_verdes + n_rojos
 acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 gh_ok = bool(str(st.secrets.get("GITHUB_TOKEN", "")).strip())
 
-st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V8.0 {"☁️ CLOUD DB" if gh_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Memoria Permanente · IA Chat · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V8.1 {"☁️ CLOUD DB" if gh_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Cartelera + Memoria Nube · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
 
 st.markdown(f"""
 <div class="kpi-grid">
@@ -770,9 +770,20 @@ with tabs[0]:
     sel_liga = st.selectbox("Competicion", opciones_liga, label_visibility="collapsed")
     cod_filtro = None if sel_liga.startswith("Todas") else sel_liga.split("[")[-1].replace("]", "")
 
+    cartelera_hoy = obtener_cartelera_espn(cod_filtro)
+    def_l, def_v = "Arsenal", "Aston Villa"
+    if cartelera_hoy:
+        opciones_part = ["✍️ Escribir equipos manualmente..."] + [p[0] for p in cartelera_hoy]
+        sel_part = st.selectbox("Cartelera del dia", opciones_part, index=1, label_visibility="collapsed")
+        if sel_part != "✍️ Escribir equipos manualmente...":
+            idx_p = opciones_part.index(sel_part) - 1
+            def_l, def_v = cartelera_hoy[idx_p][1], cartelera_hoy[idx_p][2]
+    else:
+        st.caption("ℹ️ Sin cartelera abierta en ESPN para esta liga; escribi los equipos abajo o usa 🛠️ Manual.")
+
     c1, c2 = st.columns(2)
-    txt_l = c1.text_input("Local", value="Arsenal")
-    txt_v = c2.text_input("Visita", value="Aston Villa")
+    txt_l = c1.text_input("Local", value=def_l)
+    txt_v = c2.text_input("Visita", value=def_v)
 
     with st.expander("🩺 Bajas columna vertebral (opcional)"):
         cb1, cb2 = st.columns(2)
@@ -981,19 +992,19 @@ with tabs[3]:
             st.rerun()
     with c_t2:
         if st.button("📲 Probar Telegram", use_container_width=True):
-            if enviar_telegram("🐺 LEVIATAN AI 2027 · V8.0 Nube Permanente Activa ✅"):
+            if enviar_telegram("🐺 LEVIATAN AI 2027 · V8.1 Cartelera + Nube Activa ✅"):
                 st.markdown('<div class="card-g"><b>✅ Mensaje enviado a Telegram.</b></div>', unsafe_allow_html=True)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:6px;">📋 HISTORIAL DE PRONOSTICOS (NUBE PERMANENTE)</div>', unsafe_allow_html=True)
     if not st.session_state.base_propia.empty:
-        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v8")
+        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v81")
         if not ed.equals(st.session_state.base_propia):
             st.session_state.base_propia = ed
             guardar_base_local(ed)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:8px;">📚 EQUIPOS MANUALES GUARDADOS (BASE PROPIA)</div>', unsafe_allow_html=True)
     if not st.session_state.equipos_manual.empty:
-        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v8")
+        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v81")
         if not ed_eq.equals(st.session_state.equipos_manual):
             st.session_state.equipos_manual = ed_eq
             csv_eq = ed_eq.to_csv(index=False)
