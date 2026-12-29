@@ -358,7 +358,7 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
         regimen = "⚖️ MIXTO (Rango Protegido / Volumen)"
 
     um_c = max(5.5, math.floor(cor_tot * 0.72) + 0.5)
-    um_r = max(14.5, math.floor(rem_tot * 0.78) + 0.5)
+    um_r = max(14.5, math.floor(rem_tot * 0.85) + 0.5)
     um_s = max(4.5, math.floor(sot_tot * 0.72) + 0.5)
     um_t = max(2.5, math.floor(tar_tot * 0.72) + 0.5)
 
@@ -457,7 +457,7 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
         tarjetas.append((0 if ok_x2 else 1, "RESULTADO / DOBLE OPORTUNIDAD", f"X2 {visita} (Justa >= {round(cj_x2*1.04,2)})", p_x2, f"1:{poi['p1']:.0f}% X:{poi['px']:.0f}% 2:{poi['p2']:.0f}% · Brecha:{brecha:+.0f}", "APROBADA" if ok_x2 else "RESPONSABILIDAD", "Stake 3%" if ok_x2 else "Stake 1.5%"))
 
     st_r = "APROBADA" if (p_rem >= um_aprob and rl_r >= um_ind and rv_r >= um_ind) else "RESPONSABILIDAD"
-    tarjetas.append((0 if st_r=="APROBADA" else 1, "VOLUMEN REMATES", f"OVER {um_r} REMATES", p_rem, f"Proy recortada:{rem_tot:.1f} · Ind:{rl_r:.0f}%/{rv_r:.0f}%", st_r, "Stake 2%" if st_r=="APROBADA" else "Stake 1%"))
+    tarjetas.append((0 if st_r=="APROBADA" else 1, "VOLUMEN REMATES", f"OVER {um_r} REMATES", p_rem, f"Proy real:{rem_tot:.1f} · Ind:{rl_r:.0f}%/{rv_r:.0f}%", st_r, "Stake 2%" if st_r=="APROBADA" else "Stake 1%"))
 
     st_s = "APROBADA" if (p_sot >= um_aprob and rl_s >= um_ind and rv_s >= um_ind) else "RESPONSABILIDAD"
     tarjetas.append((0 if st_s=="APROBADA" else 1, "TIROS AL ARCO (SOT)", f"OVER {um_s} SOT", p_sot, f"Proy recortada:{sot_tot:.1f} · Ind:{rl_s:.0f}%/{rv_s:.0f}%", st_s, "Stake 2%" if st_s=="APROBADA" else "Stake 1%"))
@@ -596,7 +596,7 @@ n_rojos = int((df_bp["Estado_Final"] == "ROJO").sum()) if not df_bp.empty else 0
 n_auditados = n_verdes + n_rojos
 acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 
-st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V7.0</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Auto-Web + H2H + Racha 5 · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V7.1</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Datos Reales · H2H + Racha 5 · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
 
 st.markdown(f"""
 <div class="kpi-grid">
@@ -664,6 +664,12 @@ with tabs[0]:
                 gfl, gcl, gfv, gcv = web_res["gfl"], web_res["gcl"], web_res["gfv"], web_res["gcv"]
                 ptsl = web_res.get("ptsl", [3 if a>b else(1 if a==b else 0) for a,b in zip(gfl,gcl)])
                 ptsv = web_res.get("ptsv", [3 if a>b else(1 if a==b else 0) for a,b in zip(gfv,gcv)])
+                reml = web_res.get("reml") or [pw["r"]]*len(gfl)
+                remv = web_res.get("remv") or [pw["r"]]*len(gfv)
+                sotl = web_res.get("sotl") or [pw["sot"]]*len(gfl)
+                sotv = web_res.get("sotv") or [pw["sot"]]*len(gfv)
+                corl = web_res.get("corl") or [pw["c"]]*len(gfl)
+                corv = web_res.get("corv") or [pw["c"]]*len(gfv)
                 h2h_w = xi_info.get("h2h_web", [])
                 h2h_btts_w = (None, 0)
                 if h2h_w:
@@ -674,8 +680,8 @@ with tabs[0]:
                             if int(part_sc[0].strip()) > 0 and int(part_sc[1].strip()) > 0:
                                 b_hits += 1
                     h2h_btts_w = (round((b_hits / len(h2h_w)) * 100.0, 1), len(h2h_w))
-                sl_w = {"gf": gfl, "gc": gcl, "goles_1t": [], "rf": [pw["r"]*0.5]*len(gfl), "rc": [pw["r"]*0.5]*len(gfl), "sf": [pw["sot"]*0.5]*len(gfl), "sc": [pw["sot"]*0.5]*len(gfl), "cf": [pw["c"]*0.5]*len(gfl), "cc": [pw["c"]*0.5]*len(gfl), "tf": [pw["t"]*0.5]*len(gfl), "goles_tot": [a+b for a,b in zip(gfl,gcl)], "btts_hist": [1 if(a>0 and b>0) else 0 for a,b in zip(gfl,gcl)], "cor_tot": [pw["c"]]*len(gfl), "rem_tot": [pw["r"]]*len(gfl), "sot_tot": [pw["sot"]]*len(gfl), "tar_tot": [pw["t"]]*len(gfl), "pts": ptsl, "no_pierde": [1 if a>=b else 0 for a,b in zip(gfl,gcl)]}
-                sv_w = {"gf": gfv, "gc": gcv, "goles_1t": [], "rf": [pw["r"]*0.5]*len(gfv), "rc": [pw["r"]*0.5]*len(gfv), "sf": [pw["sot"]*0.5]*len(gfv), "sc": [pw["sot"]*0.5]*len(gfv), "cf": [pw["c"]*0.5]*len(gfv), "cc": [pw["c"]*0.5]*len(gfv), "tf": [pw["t"]*0.5]*len(gfv), "goles_tot": [a+b for a,b in zip(gfv,gcv)], "btts_hist": [1 if(a>0 and b>0) else 0 for a,b in zip(gfv,gcv)], "cor_tot": [pw["c"]]*len(gfv), "rem_tot": [pw["r"]]*len(gfv), "sot_tot": [pw["sot"]]*len(gfv), "tar_tot": [pw["t"]]*len(gfv), "pts": ptsv, "no_pierde": [1 if a>=b else 0 for a,b in zip(gfv,gcv)]}
+                sl_w = {"gf": gfl, "gc": gcl, "goles_1t": [], "rf": [x*0.5 for x in reml], "rc": [x*0.5 for x in reml], "sf": [x*0.5 for x in sotl], "sc": [x*0.5 for x in sotl], "cf": [x*0.5 for x in corl], "cc": [x*0.5 for x in corl], "tf": [pw["t"]*0.5]*len(gfl), "goles_tot": [a+b for a,b in zip(gfl,gcl)], "btts_hist": [1 if(a>0 and b>0) else 0 for a,b in zip(gfl,gcl)], "cor_tot": corl, "rem_tot": reml, "sot_tot": sotl, "tar_tot": [pw["t"]]*len(gfl), "pts": ptsl, "no_pierde": [1 if a>=b else 0 for a,b in zip(gfl,gcl)]}
+                sv_w = {"gf": gfv, "gc": gcv, "goles_1t": [], "rf": [x*0.5 for x in remv], "rc": [x*0.5 for x in remv], "sf": [x*0.5 for x in sotv], "sc": [x*0.5 for x in sotv], "cf": [x*0.5 for x in corv], "cc": [x*0.5 for x in corv], "tf": [pw["t"]*0.5]*len(gfv), "goles_tot": [a+b for a,b in zip(gfv,gcv)], "btts_hist": [1 if(a>0 and b>0) else 0 for a,b in zip(gfv,gcv)], "cor_tot": corv, "rem_tot": remv, "sot_tot": sotv, "tar_tot": [pw["t"]]*len(gfv), "pts": ptsv, "no_pierde": [1 if a>=b else 0 for a,b in zip(gfv,gcv)]}
                 out = analizar_partido(eq_l, eq_v, sl_w, sv_w, perf_w, st.session_state.base_propia, xi_info, bt_global, False, h2h_btts_w, pen_m)
                 st.session_state.ultimo_scan = {"local": eq_l, "visita": eq_v, "liga": f"WEB:{web_res['slug']}", "nom_liga": f"Web ESPN ({web_res['slug']} · Perfil {perf_w})", "out": out, "xi": xi_info}
             else:
@@ -750,16 +756,16 @@ with tabs[1]:
         vv = r3.number_input(etiqueta + " V", min_value=min_v, max_value=max_v, value=val_v, step=stp, key=key_p+"_v", label_visibility="collapsed")
         return vl, vv
 
-    pj_l, pj_v = fila_betano("Partidos Jug.", 10, 10, 1, 50, 1, "pj")
-    gfl, gfv = fila_betano("Goles Anot.", 1.4, 1.2, 0.0, 5.0, 0.1, "gf")
-    gcl, gcv = fila_betano("Goles Conc.", 1.1, 1.3, 0.0, 5.0, 0.1, "gc")
-    xgl, xgv = fila_betano("xGoles", 1.50, 1.25, 0.0, 5.0, 0.05, "xg")
-    sotl, sotv = fila_betano("Tiros al Arco", 4.6, 3.8, 0.0, 15.0, 0.1, "sot")
-    desvl, desvv = fila_betano("Desviados", 5.2, 4.4, 0.0, 15.0, 0.1, "desv")
-    bloql, bloqv = fila_betano("Bloqueados", 3.6, 3.1, 0.0, 15.0, 0.1, "bloq")
-    corl, corv = fila_betano("Corners", 5.4, 4.6, 0.0, 15.0, 0.1, "cor")
-    tarl, tarv = fila_betano("Amarillas", 1.8, 2.0, 0.0, 10.0, 0.1, "tar")
-    vil, viv = fila_betano("Vallas Inv.", 2, 2, 0, 30, 1, "vi")
+    pj_l, pj_v = fila_betano("Partidos Jug.", 8, 8, 1, 50, 1, "pj")
+    gfl, gfv = fila_betano("Goles Anot.", 1.2, 2.1, 0.0, 5.0, 0.1, "gf")
+    gcl, gcv = fila_betano("Goles Conc.", 1.2, 1.0, 0.0, 5.0, 0.1, "gc")
+    xgl, xgv = fila_betano("xGoles", 0.85, 1.72, 0.0, 5.0, 0.05, "xg")
+    sotl, sotv = fila_betano("Tiros al Arco", 3.0, 4.2, 0.0, 15.0, 0.1, "sot")
+    desvl, desvv = fila_betano("Desviados", 3.9, 5.0, 0.0, 15.0, 0.1, "desv")
+    bloql, bloqv = fila_betano("Bloqueados", 0.0, 0.0, 0.0, 15.0, 0.1, "bloq")
+    corl, corv = fila_betano("Corners", 3.5, 4.1, 0.0, 15.0, 0.1, "cor")
+    tarl, tarv = fila_betano("Amarillas", 2.2, 1.0, 0.0, 10.0, 0.1, "tar")
+    vil, viv = fila_betano("Vallas Inv.", 1, 3, 0, 30, 1, "vi")
 
     pk1, pk2 = st.columns(2)
     pico_l = pk1.checkbox("Pico L (-15%)")
