@@ -129,7 +129,7 @@ st.set_page_config(page_title="LEVIATAN AI 2027", page_icon="🐺", layout="cent
 st.markdown("""
 <style>
 .stApp { background-color: #0B111E; color: #F8FAFC; overflow-x: hidden; }
-.block-container { padding-left: 0.75rem !important; padding-right: 0.75rem !important; padding-top: 1.2rem !important; max-width: 100% !important; }
+.block-container { padding-left: 0.75rem !important; padding-right: 0.75rem !important; padding-top: 3.4rem !important; max-width: 100% !important; }
 label, p, span, div[data-testid="stMarkdownContainer"] { color: #F8FAFC !important; }
 div[data-baseweb="input"], div[data-baseweb="base-input"], div[data-testid="stNumberInput"], div[data-testid="stTextInput"] { min-width: 0 !important; width: 100% !important; max-width: 100% !important; }
 input, select, textarea { color: #FFFFFF !important; background-color: #131C2E !important; border: 1px solid #2A3954 !important; border-radius: 7px !important; padding: 5px 6px !important; font-size: 13px !important; min-width: 0 !important; width: 100% !important; text-align: center !important; }
