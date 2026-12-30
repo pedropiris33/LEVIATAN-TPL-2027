@@ -191,7 +191,7 @@ def cargar_base_local():
             pass
     df_sem = pd.read_csv(io.StringIO(SEMILLA_HOY))
     df_sem[COLS_BP].to_csv(ARCHIVO_BP, index=False)
-    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V9.7")
+    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V9.8")
     return df_sem[COLS_BP]
 
 def guardar_base_local(df):
@@ -424,7 +424,10 @@ def responder_chat_leviatan(pregunta, df_bp, df_eq, tot_db):
     return f"🐺 **Estado Actual LEVIATÁN AI 2027:**\n• **Efectividad auditada:** {v_tot} VERDES / {r_tot} ROJOS (**{acc}**)\n• **Base CSV histórica:** {tot_db:,} partidos\n• **Equipos propios guardados en nube:** {len(df_eq)} equipos{nota_g}"
 
 def calcular_aprendizaje_ia(df_bp):
-    w = {"goles": 1.0, "corners": 1.0, "doble": 1.0, "remates": 1.0, "tarjetas": 1.0, "alerta_flojos": []}
+    w = {
+        "goles": 1.0, "corners": 1.0, "doble": 1.0, "remates": 1.0, "tarjetas": 1.0,
+        "mult_rem": 1.0, "mult_xg": 1.0, "alerta_flojos": []
+    }
     if df_bp.empty or "Estado_Final" not in df_bp.columns:
         return w
     cerr = df_bp[df_bp["Estado_Final"].isin(["VERDE", "ROJO", "APRENDIZAJE"])]
@@ -442,14 +445,14 @@ def calcular_aprendizaje_ia(df_bp):
         tot_p = sub_ok + sub_fa
         if tot_p >= 3:
             acc = sub_ok / tot_p
-            w[k] = round(max(0.86, min(1.06, 0.88 + acc * 0.18)), 3)
+            w[k] = round(max(0.88, min(1.06, 0.90 + acc * 0.16)), 3)
             if acc < 0.78:
                 w["alerta_flojos"].append(f"{nom} ({acc*100:.0f}% en {tot_p} patas)")
     if "Detalle_Patas" in cerr.columns:
         fallos_rem = cerr["Detalle_Patas"].str.contains("Rem.*FALLO", case=False, na=False, regex=True).sum()
         if fallos_rem >= 2:
-            w["remates"] = min(w["remates"], 0.92)
-            w["alerta_flojos"].append(f"Tope Remates 19.5 activo ({fallos_rem} desvios >21.5)")
+            w["mult_rem"] = round(max(0.84, 1.0 - fallos_rem * 0.03), 3)
+            w["alerta_flojos"].append(f"Recalibrado Remates x{w['mult_rem']} ({fallos_rem} desvios reales)")
     return w
 
 def calcular_jugadores_detallados(local, visita, xi_data, lam_l, lam_v, sf_l, sf_v):
@@ -592,8 +595,8 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
 
     gc_l_adj = gc_l * p_defl
     gc_v_adj = gc_v * p_defv
-    lam_l = calibrar((gf_l * p_ofl * 0.58 + gc_v_adj * 0.42), p["g"]*0.55)
-    lam_v = calibrar((gf_v * p_ofv * 0.58 + gc_l_adj * 0.42), p["g"]*0.45)
+    lam_l = calibrar((gf_l * p_ofl * 0.58 + gc_v_adj * 0.42), p["g"]*0.55) * w["mult_xg"]
+    lam_v = calibrar((gf_v * p_ofv * 0.58 + gc_l_adj * 0.42), p["g"]*0.45) * w["mult_xg"]
     poi = matriz_poisson_dc(lam_l, lam_v)
 
     cor_l, std_cl, _ = winsorizar_y_tendencia(sl["cor_tot"], p["c"])
@@ -603,7 +606,7 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
 
     rem_l, std_rl, _ = winsorizar_y_tendencia(sl["rem_tot"], p["r"])
     rem_v, std_rv, _ = winsorizar_y_tendencia(sv["rem_tot"], p["r"])
-    rem_tot = calibrar((rem_l + rem_v) * 0.5, p["r"])
+    rem_tot = calibrar((rem_l + rem_v) * 0.5, p["r"]) * w["mult_rem"]
     vol_rem = max(2.2, (std_rl + std_rv) * 0.5)
 
     sot_l, _, _ = winsorizar_y_tendencia(sl["sot_tot"], p["sot"])
@@ -877,6 +880,58 @@ def _evaluar_tarjetas_contra_real(tarjetas_str, gh, ga, cor_tot, sot_tot, rem_to
             res_list.append(f"[{col_tag}]{txt.split('(')[0].strip()}:{'OK' if ok else 'FALLO'}")
     return res_list
 
+def _buscar_resultado_api_football(fecha_str, loc_q, vis_q):
+    api_k = "".join(str(st.secrets.get("API_FOOTBALL_KEY", "")).replace('"', '').replace("'", "").split())
+    if not api_k:
+        return None
+    p = chr(46)
+    base_u = f"https://v3{p}football{p}api-sports{p}io"
+    hdrs = {"x-apisports-key": api_k, "User-Agent": "LEVIATAN-AI"}
+    try:
+        req = urllib.request.Request(f"{base_u}/fixtures?date={fecha_str}", headers=hdrs)
+        with urllib.request.urlopen(req, timeout=7) as resp:
+            dt = json.loads(resp.read().decode("utf-8"))
+        for fx in dt.get("response", []):
+            st_s = fx.get("fixture", {}).get("status", {}).get("short", "")
+            if st_s not in ["FT", "AET", "PEN"]:
+                continue
+            eh = _limpiar_local(fx.get("teams", {}).get("home", {}).get("name", ""))
+            ea = _limpiar_local(fx.get("teams", {}).get("away", {}).get("name", ""))
+            if (loc_q in eh or eh in loc_q) and (vis_q in ea or ea in vis_q):
+                gh = int(fx.get("goals", {}).get("home") or 0)
+                ga = int(fx.get("goals", {}).get("away") or 0)
+                fix_id = fx.get("fixture", {}).get("id")
+                cor_tot, sot_tot, rem_tot, tar_tot, pos_txt = 0, 0, 0, 0, "-"
+                try:
+                    rq2 = urllib.request.Request(f"{base_u}/fixtures/statistics?fixture={fix_id}", headers=hdrs)
+                    with urllib.request.urlopen(rq2, timeout=6) as r2:
+                        sd = json.loads(r2.read().decode("utf-8"))
+                    pos_l = []
+                    for tm in sd.get("response", []):
+                        for st_i in tm.get("statistics", []):
+                            tp = st_i.get("type", "")
+                            vl = st_i.get("value")
+                            if vl is None:
+                                continue
+                            if tp == "Corner Kicks":
+                                cor_tot += int(float(vl))
+                            elif tp == "Shots on Goal":
+                                sot_tot += int(float(vl))
+                            elif tp == "Total Shots":
+                                rem_tot += int(float(vl))
+                            elif tp in ["Yellow Cards", "Red Cards"]:
+                                tar_tot += int(float(vl))
+                            elif tp == "Ball Possession":
+                                pos_l.append(str(vl))
+                    if len(pos_l) == 2:
+                        pos_txt = f"{pos_l[0]} vs {pos_l[1]}"
+                except Exception:
+                    pass
+                return (gh, ga, cor_tot, sot_tot, rem_tot, tar_tot, pos_txt)
+    except Exception:
+        pass
+    return None
+
 def _registrar_en_pizarra_y_telegram(local, visita, out, xi_info, liga_cod):
     part_id = f"{local} vs {visita}"
     verdes_top = [t for t in out["tarjetas"] if t[5] == "APROBADA" and t[3] >= 80.0][:2]
@@ -979,6 +1034,7 @@ def auto_auditar_pendientes():
         if len(partes) != 2:
             continue
         loc_q, vis_q = partes[0].strip(), partes[1].strip()
+        datos_reales = None
         for slug, ev_id, eh, ea, gh, ga in eventos_fin:
             if (loc_q in eh or eh in loc_q) and (vis_q in ea or ea in vis_q):
                 cor_tot, sot_tot, rem_tot, tar_tot, pos_txt = 0, 0, 0, 0, "-"
@@ -1006,67 +1062,74 @@ def auto_auditar_pendientes():
                         pos_txt = f"{pos_list[0]} vs {pos_list[1]}"
                 except Exception:
                     pass
-                st.session_state.base_propia.at[idx, "Marcador_FT"] = f"{gh}-{ga}"
-                st.session_state.base_propia.at[idx, "Corners_Real"] = str(cor_tot) if cor_tot > 0 else "-"
-                st.session_state.base_propia.at[idx, "SOT_Real"] = str(sot_tot) if sot_tot > 0 else "-"
-
-                es_estudio = (str(row["Estado_Final"]) == "ESTUDIO") or str(row["Seleccion"]).startswith("ESTUDIO:")
-                ctx_tarjetas = str(row["Contexto_XI"])
-                eval_todas = _evaluar_tarjetas_contra_real(ctx_tarjetas, gh, ga, cor_tot, sot_tot, rem_tot, tar_tot)
-
-                sel = str(row["Seleccion"]).upper()
-                tot_g = gh + ga
-                ok = True
-                det_p = []
-                if "OVER 1.5" in sel:
-                    c_ok = tot_g >= 2
-                    ok = ok and c_ok
-                    det_p.append(f"O1.5:{'OK' if c_ok else 'FALLO'}")
-                if "UNDER 3.5" in sel:
-                    c_ok = tot_g <= 3
-                    ok = ok and c_ok
-                    det_p.append(f"U3.5:{'OK' if c_ok else 'FALLO'}")
-                if "UNDER 4.5" in sel:
-                    c_ok = tot_g <= 4
-                    ok = ok and c_ok
-                    det_p.append(f"U4.5:{'OK' if c_ok else 'FALLO'}")
-                if "BTTS — SI" in sel:
-                    c_ok = (gh >= 1 and ga >= 1)
-                    ok = ok and c_ok
-                    det_p.append(f"BTTS:{'OK' if c_ok else 'FALLO'}")
-                if "BTTS — NO" in sel:
-                    c_ok = not (gh >= 1 and ga >= 1)
-                    ok = ok and c_ok
-                    det_p.append(f"BTTS_NO:{'OK' if c_ok else 'FALLO'}")
-                if sel.startswith("1X"):
-                    c_ok = gh >= ga
-                    ok = ok and c_ok
-                    det_p.append(f"1X:{'OK' if c_ok else 'FALLO'}")
-                if sel.startswith("X2"):
-                    c_ok = ga >= gh
-                    ok = ok and c_ok
-                    det_p.append(f"X2:{'OK' if c_ok else 'FALLO'}")
-
-                det_final = " | ".join(eval_todas if eval_todas else det_p) if (eval_todas or det_p) else f"Rem:{rem_tot} Tar:{tar_tot}"
-                st.session_state.base_propia.at[idx, "Detalle_Patas"] = det_final
-                if es_estudio:
-                    st.session_state.base_propia.at[idx, "Estado_Final"] = "APRENDIZAJE"
-                else:
-                    est_f = "VERDE" if ok else "ROJO"
-                    st.session_state.base_propia.at[idx, "Estado_Final"] = est_f
-                    ficha_tg = (
-                        f"🐺 LEVIATAN AI 2027 · AUDITORIA OFICIAL\n"
-                        f"⚽ {row['Partido']} ({gh}-{ga})\n"
-                        f"━━━━━━━━━━━━━━━━━━━━\n"
-                        f"📊 Posesion: {pos_txt}\n"
-                        f"🎯 Remates: {rem_tot} | Al Arco: {sot_tot} | Corners: {cor_tot}\n"
-                        f"━━━━━━━━━━━━━━━━━━━━\n"
-                        f"📌 Pronostico: {row['Seleccion']}\n"
-                        f"✅ Resultado: {est_f} ({det_final})"
-                    )
-                    enviar_telegram(ficha_tg, silencioso=True)
-                hubo_cambios = True
+                datos_reales = (gh, ga, cor_tot, sot_tot, rem_tot, tar_tot, pos_txt)
                 break
+
+        if datos_reales is None:
+            datos_reales = _buscar_resultado_api_football(str(row["Fecha"]), loc_q, vis_q)
+
+        if datos_reales is not None:
+            gh, ga, cor_tot, sot_tot, rem_tot, tar_tot, pos_txt = datos_reales
+            st.session_state.base_propia.at[idx, "Marcador_FT"] = f"{gh}-{ga}"
+            st.session_state.base_propia.at[idx, "Corners_Real"] = str(cor_tot) if cor_tot > 0 else "-"
+            st.session_state.base_propia.at[idx, "SOT_Real"] = str(sot_tot) if sot_tot > 0 else "-"
+
+            es_estudio = (str(row["Estado_Final"]) == "ESTUDIO") or str(row["Seleccion"]).startswith("ESTUDIO:")
+            ctx_tarjetas = str(row["Contexto_XI"])
+            eval_todas = _evaluar_tarjetas_contra_real(ctx_tarjetas, gh, ga, cor_tot, sot_tot, rem_tot, tar_tot)
+
+            sel = str(row["Seleccion"]).upper()
+            tot_g = gh + ga
+            ok = True
+            det_p = []
+            if "OVER 1.5" in sel:
+                c_ok = tot_g >= 2
+                ok = ok and c_ok
+                det_p.append(f"O1.5:{'OK' if c_ok else 'FALLO'}")
+            if "UNDER 3.5" in sel:
+                c_ok = tot_g <= 3
+                ok = ok and c_ok
+                det_p.append(f"U3.5:{'OK' if c_ok else 'FALLO'}")
+            if "UNDER 4.5" in sel:
+                c_ok = tot_g <= 4
+                ok = ok and c_ok
+                det_p.append(f"U4.5:{'OK' if c_ok else 'FALLO'}")
+            if "BTTS — SI" in sel:
+                c_ok = (gh >= 1 and ga >= 1)
+                ok = ok and c_ok
+                det_p.append(f"BTTS:{'OK' if c_ok else 'FALLO'}")
+            if "BTTS — NO" in sel:
+                c_ok = not (gh >= 1 and ga >= 1)
+                ok = ok and c_ok
+                det_p.append(f"BTTS_NO:{'OK' if c_ok else 'FALLO'}")
+            if sel.startswith("1X"):
+                c_ok = gh >= ga
+                ok = ok and c_ok
+                det_p.append(f"1X:{'OK' if c_ok else 'FALLO'}")
+            if sel.startswith("X2"):
+                c_ok = ga >= gh
+                ok = ok and c_ok
+                det_p.append(f"X2:{'OK' if c_ok else 'FALLO'}")
+
+            det_final = " | ".join(eval_todas if eval_todas else det_p) if (eval_todas or det_p) else f"Rem:{rem_tot} Tar:{tar_tot}"
+            st.session_state.base_propia.at[idx, "Detalle_Patas"] = det_final
+            if es_estudio:
+                st.session_state.base_propia.at[idx, "Estado_Final"] = "APRENDIZAJE"
+            else:
+                est_f = "VERDE" if ok else "ROJO"
+                st.session_state.base_propia.at[idx, "Estado_Final"] = est_f
+                ficha_tg = (
+                    f"🐺 LEVIATAN AI 2027 · AUDITORIA OFICIAL\n"
+                    f"⚽ {row['Partido']} ({gh}-{ga})\n"
+                    f"━━━━━━━━━━━━━━━━━━━━\n"
+                    f"📊 Posesion: {pos_txt}\n"
+                    f"🎯 Remates: {rem_tot} | Al Arco: {sot_tot} | Corners: {cor_tot}\n"
+                    f"━━━━━━━━━━━━━━━━━━━━\n"
+                    f"📌 Pronostico: {row['Seleccion']}\n"
+                    f"✅ Resultado: {est_f} ({det_final})"
+                )
+                enviar_telegram(ficha_tg, silencioso=True)
+            hubo_cambios = True
     if hubo_cambios:
         guardar_base_local(st.session_state.base_propia)
 
@@ -1081,8 +1144,9 @@ n_aprend = int((df_bp["Estado_Final"] == "APRENDIZAJE").sum()) if not df_bp.empt
 n_auditados = n_verdes + n_rojos
 acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 gh_ok = bool(str(st.secrets.get("GITHUB_TOKEN", "")).strip())
+af_ok = bool(str(st.secrets.get("API_FOOTBALL_KEY", "")).strip())
 
-st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V9.7 {"☁️ CLOUD DB" if gh_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Aprendizaje Multi-Color + Pizarra 24h · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V9.8 {"☁️ CLOUD" if gh_ok else ""} {"🌍 API-FB" if af_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Aprendizaje Multi-Color + Auditoria Mundial · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
 
 st.markdown(f"""
 <div class="kpi-grid">
@@ -1384,19 +1448,19 @@ with tabs[3]:
             st.rerun()
     with c_t2:
         if st.button("📲 Probar Telegram", use_container_width=True):
-            if enviar_telegram("🐺 LEVIATAN AI 2027 · V9.7 Aprendizaje Multi-Color + Pizarra 24h Activa ✅", silencioso=False):
+            if enviar_telegram("🐺 LEVIATAN AI 2027 · V9.8 Auditoria Mundial + Aprendizaje Multi-Color Activa ✅", silencioso=False):
                 st.markdown('<div class="card-g"><b>✅ Mensaje enviado a Telegram.</b></div>', unsafe_allow_html=True)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:6px;">📋 HISTORIAL DE PRONOSTICOS (NUBE PERMANENTE)</div>', unsafe_allow_html=True)
     if not st.session_state.base_propia.empty:
-        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v97")
+        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v98")
         if not ed.equals(st.session_state.base_propia):
             st.session_state.base_propia = ed
             guardar_base_local(ed)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:8px;">📚 EQUIPOS MANUALES GUARDADOS (BASE PROPIA)</div>', unsafe_allow_html=True)
     if not st.session_state.equipos_manual.empty:
-        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v97")
+        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v98")
         if not ed_eq.equals(st.session_state.equipos_manual):
             st.session_state.equipos_manual = ed_eq
             csv_eq = ed_eq.to_csv(index=False)
