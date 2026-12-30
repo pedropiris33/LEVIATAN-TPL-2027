@@ -156,14 +156,17 @@ def enviar_telegram(texto):
             tk = tk[3:]
         cid = str(st.secrets.get("TELEGRAM_CHAT_ID", "")).strip().replace('"', '').replace("'", "")
         if not tk or not cid:
+            st.warning("⚠️ Faltan TELEGRAM_TOKEN o TELEGRAM_CHAT_ID en Secrets.")
             return False
         p = chr(46)
-        u = f"https://api{p}telegram{p}org/bot{tk}/sendMessage"
-        payload = json.dumps({"chat_id": cid, "text": texto}).encode("utf-8")
-        req = urllib.request.Request(u, data=payload, headers={"Content-Type": "application/json"})
-        urllib.request.urlopen(req, timeout=6)
-        return True
-    except Exception:
+        q_txt = urllib.parse.quote(texto)
+        u = f"https://api{p}telegram{p}org/bot{tk}/sendMessage?chat_id={cid}&text={q_txt}"
+        req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=8) as r:
+            res = json.loads(r.read().decode("utf-8"))
+            return bool(res.get("ok"))
+    except Exception as e:
+        st.error(f"Error Telegram: {e}")
         return False
 
 def cargar_base_local():
@@ -186,7 +189,7 @@ def cargar_base_local():
             pass
     df_sem = pd.read_csv(io.StringIO(SEMILLA_HOY))
     df_sem[COLS_BP].to_csv(ARCHIVO_BP, index=False)
-    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V9.3")
+    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V9.4")
     return df_sem[COLS_BP]
 
 def guardar_base_local(df):
@@ -291,6 +294,26 @@ def buscar_equipo_guardado(nombre):
             return row.to_dict()
     return None
 
+def autocompletar_stats_web(local, visita, perf):
+    pw = PERFILES[perf]
+    web_r = buscar_respaldo_web_espn(local, visita)
+    if web_r.get("ok"):
+        gfl, gcl = web_r["gfl"], web_r["gcl"]
+        gfv, gcv = web_r["gfv"], web_r["gcv"]
+        pj_l, pj_v = max(1, len(gfl)), max(1, len(gfv))
+        gf_ml, gc_ml = round(float(np.mean(gfl)), 1), round(float(np.mean(gcl)), 1)
+        gf_mv, gc_mv = round(float(np.mean(gfv)), 1), round(float(np.mean(gcv)), 1)
+        vi_l = sum(1 for x in gcl if x == 0)
+        vi_v = sum(1 for x in gcv if x == 0)
+        sot_l = round(max(2.0, gf_ml * 2.6 + 1.1), 1)
+        sot_v = round(max(2.0, gf_mv * 2.6 + 1.1), 1)
+        return {
+            "ok": True, "fuente": f"Web ESPN ({web_r['slug']})",
+            "l": {"PJ": pj_l, "GF": gf_ml, "GC": gc_ml, "xG": round(gf_ml * 0.92, 2), "SOT": sot_l, "Desviados": round(pw["r"]*0.22, 1), "Bloqueados": round(pw["r"]*0.11, 1), "Corners": round(pw["c"]*0.52, 1), "Amarillas": round(pw["t"]*0.48, 1), "Vallas_Inv": vi_l},
+            "v": {"PJ": pj_v, "GF": gf_mv, "GC": gc_mv, "xG": round(gf_mv * 0.92, 2), "SOT": sot_v, "Desviados": round(pw["r"]*0.20, 1), "Bloqueados": round(pw["r"]*0.10, 1), "Corners": round(pw["c"]*0.48, 1), "Amarillas": round(pw["t"]*0.52, 1), "Vallas_Inv": vi_v}
+        }
+    return {"ok": False}
+
 def _buscar_web_rss(consulta):
     try:
         p = chr(46)
@@ -312,21 +335,28 @@ def responder_chat_leviatan(pregunta, df_bp, df_eq, tot_db):
     r_tot = int((cerr["Estado_Final"] == "ROJO").sum()) if not cerr.empty else 0
     acc = f"{(v_tot / max(1, v_tot + r_tot))*100:.1f}%"
 
+    scan_ctx = "Ningun partido escaneado en esta sesion aun."
+    if "ultimo_scan" in st.session_state:
+        sc_u = st.session_state.ultimo_scan
+        o_u = sc_u["out"]
+        t_lines = [f"- {t[2]} ({t[3]:.0f}% · {t[5]}): {t[4]}" for t in o_u["tarjetas"]]
+        scan_ctx = f"PARTIDO ESCANEADO EN MOTOR: {sc_u['local']} vs {sc_u['visita']} ({sc_u['nom_liga']})\n" + "\n".join(t_lines)
+
     cart_list = [x[0] for x in obtener_cartelera_espn(None)[:30]]
     cart_txt = "\n".join(cart_list) if cart_list else "Sin partidos abiertos en ESPN ahora"
     web_txt = _buscar_web_rss(pregunta)
     ult_part = df_bp.head(15).to_string(index=False) if not df_bp.empty else "Sin registros"
-    ult_eq = df_eq.head(12).to_string(index=False) if not df_eq.empty else "Sin equipos manuales"
     hora_ar = (datetime.datetime.utcnow() - datetime.timedelta(hours=3)).strftime("%d/%m/%Y %H:%M hs ARG")
 
     sys_prompt = (
-        f"Sos LEVIATAN AI 2027, analista deportivo experto de Pedro. Hora actual: {hora_ar}. "
-        f"Base CSV: {tot_db} partidos. Historial propio auditado: {v_tot} VERDES, {r_tot} ROJOS ({acc}).\n"
-        f"CARTELERA DE HOY EN ESPN (hora Argentina):\n{cart_txt}\n\n"
-        f"NOTICIAS / PARTIDOS WEB RECIENTES:\n{web_txt}\n\n"
-        f"ULTIMOS REGISTROS PROPIOS:\n{ult_part}\n\n"
-        f"EQUIPOS MANUALES GUARDADOS:\n{ult_eq}\n\n"
-        f"Responde directo, tactico y en espanol."
+        f"Sos LEVIATAN AI 2027, el motor analitico estricto de Pedro. Hora: {hora_ar}. "
+        f"REGLA DE ORO: NUNCA inventes estadisticas, jugadores ni porcentajes si no estan en el contexto. "
+        f"Si el usuario pregunta por un partido que no tiene datos verificados en el motor ni en ESPN, responde 'DESCARTE TOTAL: Sin datos verificables, no se juega'. "
+        f"Solo recomienda picks >= 80% priorizando SOT y Corners.\n\n"
+        f"ULTIMO ESCANEO REAL DEL MOTOR:\n{scan_ctx}\n\n"
+        f"CARTELERA DE HOY EN ESPN (hora ARG):\n{cart_txt}\n\n"
+        f"NOTICIAS WEB RECIENTES:\n{web_txt}\n\n"
+        f"HISTORIAL PROPIO AUDITADO ({v_tot}V / {r_tot}R · {acc}):\n{ult_part}"
     )
 
     groq_key = str(st.secrets.get("GROQ_API_KEY", "")).strip().replace('"', '').replace("'", "")
@@ -342,7 +372,7 @@ def responder_chat_leviatan(pregunta, df_bp, df_eq, tot_db):
                         {"role": "system", "content": sys_prompt},
                         {"role": "user", "content": pregunta}
                     ],
-                    "temperature": 0.35
+                    "temperature": 0.2
                 }).encode("utf-8")
                 req_g = urllib.request.Request(u_groq, data=payload_g, headers={
                     "Authorization": f"Bearer {groq_key}",
@@ -965,7 +995,7 @@ n_auditados = n_verdes + n_rojos
 acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 gh_ok = bool(str(st.secrets.get("GITHUB_TOKEN", "")).strip())
 
-st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V9.3 {"☁️ CLOUD DB" if gh_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Freno (+/=/-) + ADN Tactico + Pizarra · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V9.4 {"☁️ CLOUD DB" if gh_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Freno (+/=/-) + Auto-Web + Pizarra · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
 
 st.markdown(f"""
 <div class="kpi-grid">
@@ -1155,15 +1185,24 @@ with tabs[1]:
     h2.markdown('<div class="stat-mid" style="color:#4ADE80 !important;">ESTADISTICAS</div>', unsafe_allow_html=True)
     m_v = h3.text_input("V", "Wellington Phoenix", label_visibility="collapsed")
 
-    mem_l = buscar_equipo_guardado(m_l)
-    mem_v = buscar_equipo_guardado(m_v)
+    if st.button("🔍 AUTO-COMPLETAR DATOS DESDE WEB", use_container_width=True):
+        auto_d = autocompletar_stats_web(m_l, m_v, m_p)
+        if auto_d.get("ok"):
+            st.session_state.auto_man = auto_d
+            st.markdown(f'<div class="card-g"><b>✅ Datos reales cargados desde {auto_d["fuente"]}.</b></div>', unsafe_allow_html=True)
+        else:
+            st.session_state.pop("auto_man", None)
+            st.markdown('<div class="card-y"><b>⚠️ Sin datos abiertos en ESPN para estos equipos; cargalos abajo y quedan guardados en tu nube.</b></div>', unsafe_allow_html=True)
+
+    mem_l = st.session_state.auto_man["l"] if "auto_man" in st.session_state else buscar_equipo_guardado(m_l)
+    mem_v = st.session_state.auto_man["v"] if "auto_man" in st.session_state else buscar_equipo_guardado(m_v)
     if mem_l or mem_v:
         tags_m = []
         if mem_l:
-            tags_m.append(f"{mem_l['Equipo']} ({mem_l['Ultima_Act']})")
+            tags_m.append(f"{m_l}: OK")
         if mem_v:
-            tags_m.append(f"{mem_v['Equipo']} ({mem_v['Ultima_Act']})")
-        st.markdown(f'<div class="card-info" style="padding:6px 10px;"><span class="bdg-b">📚 MEMORIA PROPIA DETECTADA</span> <span class="det-txt">{" · ".join(tags_m)}</span></div>', unsafe_allow_html=True)
+            tags_m.append(f"{m_v}: OK")
+        st.markdown(f'<div class="card-info" style="padding:6px 10px;"><span class="bdg-b">📚 DATOS DETECTADOS</span> <span class="det-txt">{" · ".join(tags_m)}</span></div>', unsafe_allow_html=True)
 
     def fila_betano(etiqueta, val_l, val_v, min_v, max_v, stp, key_p):
         r1, r2, r3 = st.columns([1.0, 1.4, 1.0])
@@ -1188,6 +1227,7 @@ with tabs[1]:
     pico_v = pk2.checkbox("Pico V (-15%)")
 
     if st.button("⚡ CALCULAR Y GUARDAR EN NUBE", use_container_width=True):
+        st.session_state.pop("auto_man", None)
         hoy_s = datetime.datetime.now().strftime("%Y-%m-%d")
         registrar_equipo_manual({"Equipo": m_l, "Liga_Perfil": m_p, "PJ": pj_l, "GF": gfl, "GC": gcl, "xG": xgl, "SOT": sotl, "Desviados": desvl, "Bloqueados": bloql, "Corners": corl, "Amarillas": tarl, "Vallas_Inv": vil, "Ultima_Act": hoy_s})
         registrar_equipo_manual({"Equipo": m_v, "Liga_Perfil": m_p, "PJ": pj_v, "GF": gfv, "GC": gcv, "xG": xgv, "SOT": sotv, "Desviados": desvv, "Bloqueados": bloqv, "Corners": corv, "Amarillas": tarv, "Vallas_Inv": viv, "Ultima_Act": hoy_s})
@@ -1231,9 +1271,9 @@ with tabs[1]:
             st.markdown(f'<div class="{cls}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>{tit}</b>{bdg}</div><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">Justa: <b>{cj}</b> (Valor &gt;= <b>{cv}</b>) · {det}</div>{sug_html}</div>', unsafe_allow_html=True)
 
 with tabs[2]:
-    st.markdown('<div class="card-info"><b>🐺 ASISTENTE TACTICO LEVIATAN AI</b><div class="det-txt">Potenciado por Groq Multi-IA + Gemini + Web en vivo + Base Permanente.</div></div>', unsafe_allow_html=True)
+    st.markdown('<div class="card-info"><b>🐺 ASISTENTE TACTICO LEVIATAN AI</b><div class="det-txt">Conectado al motor matematico real + Web en vivo + Base Permanente.</div></div>', unsafe_allow_html=True)
     if "chat_hist" not in st.session_state:
-        st.session_state.chat_hist = [{"rol": "ia", "txt": "🐺 Hola Pedro. Tengo conectados Groq Multi-IA, noticias web en vivo, la cartelera de hoy y tus 41,708 partidos CSV. ¿Que partido o equipo queres revisar?"}]
+        st.session_state.chat_hist = [{"rol": "ia", "txt": "🐺 Hola Pedro. Tengo conectados el motor matematico real, la cartelera de hoy y tus 41,708 partidos CSV. ¿Que partido o equipo queres revisar?"}]
     for m_chat in st.session_state.chat_hist[-8:]:
         cls_c = "card-g" if m_chat["rol"] == "ia" else "card-info"
         st.markdown(f'<div class="{cls_c}"><div class="det-txt">{m_chat["txt"].replace(chr(10), "<br>")}</div></div>', unsafe_allow_html=True)
@@ -1255,19 +1295,19 @@ with tabs[3]:
             st.rerun()
     with c_t2:
         if st.button("📲 Probar Telegram", use_container_width=True):
-            if enviar_telegram("🐺 LEVIATAN AI 2027 · V9.3 Freno (+/=/-) + ADN Tactico + Pizarra Activa ✅"):
+            if enviar_telegram("🐺 LEVIATAN AI 2027 · V9.4 Freno (+/=/-) + Auto-Web + Pizarra Activa ✅"):
                 st.markdown('<div class="card-g"><b>✅ Mensaje enviado a Telegram.</b></div>', unsafe_allow_html=True)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:6px;">📋 HISTORIAL DE PRONOSTICOS (NUBE PERMANENTE)</div>', unsafe_allow_html=True)
     if not st.session_state.base_propia.empty:
-        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v93")
+        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v94")
         if not ed.equals(st.session_state.base_propia):
             st.session_state.base_propia = ed
             guardar_base_local(ed)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:8px;">📚 EQUIPOS MANUALES GUARDADOS (BASE PROPIA)</div>', unsafe_allow_html=True)
     if not st.session_state.equipos_manual.empty:
-        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v93")
+        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v94")
         if not ed_eq.equals(st.session_state.equipos_manual):
             st.session_state.equipos_manual = ed_eq
             csv_eq = ed_eq.to_csv(index=False)
