@@ -1,15 +1,15 @@
 Fecha,Liga,Partido,Seleccion,Contexto_XI,Marcador_FT,Corners_Real,SOT_Real,Detalle_Patas,Estado_Final
 2026-12-30,SC0,Rangers vs Dundee,1X Rangers (Justa >= 1.13) + OVER 1.5 GOLES,XI Confirmado,-,-,-,Pendiente,PENDIENTE
-2026-12-30,P1,Estoril vs Alverca,OVER 19.5 REMATES,XI Confirmado,-,-,-,Pendiente,PENDIENTE
-2026-12-30,E0,Ipswich vs Chelsea,OVER 1.5 GOLES + OVER 19.5 REMATES,XI Confirmado,-,-,-,Pendiente,PENDIENTE
-2026-12-30,E0,Aston Villa vs Liverpool,OVER 3.5 TARJETAS + OVER 22.5 REMATES,XI Confirmado,-,-,-,Pendiente,PENDIENTE
+2026-12-30,P1,Estoril vs Alverca,OVER 19.5 REMATES,XI Confirmado,1-1,11,8,Rem:25 Tar:2,VERDE
+2026-12-30,E0,Ipswich vs Chelsea,OVER 1.5 GOLES + OVER 19.5 REMATES,XI Confirmado,0-4,9,14,O1.5:OK,VERDE
+2026-12-30,E0,Aston Villa vs Liverpool,OVER 3.5 TARJETAS + OVER 22.5 REMATES,XI Confirmado,2-5,14,17,Rem:40 Tar:5,VERDE
 2026-12-30,SC0,Aberdeen vs Motherwell,OVER 22.5 REMATES,XI Pendiente,-,-,-,Pendiente,PENDIENTE
 2026-12-30,SC0,Dundee United vs Celtic,OVER 22.5 REMATES + OVER 6.5 SOT,XI Pendiente,-,-,-,Pendiente,PENDIENTE
-2026-12-30,E0,Coventry vs Brentford,OVER 22.5 REMATES + OVER 1.5 GOLES,XI Pendiente,-,-,-,Pendiente,PENDIENTE
+2026-12-30,E0,Coventry vs Brentford,OVER 22.5 REMATES + OVER 1.5 GOLES,XI Pendiente,1-3,11,13,O1.5:OK,VERDE
 2026-12-30,E0,Newcastle vs Nott'm Forest,OVER 22.5 REMATES + OVER 3.5 TARJETAS,XI Pendiente,-,-,-,Pendiente,PENDIENTE
-2026-12-30,E0,Crystal Palace vs Bournemouth,OVER 1.5 GOLES + OVER 0.5 GOLES 1T,XI Pendiente,-,-,-,Pendiente,PENDIENTE
+2026-12-30,E0,Crystal Palace vs Bournemouth,OVER 1.5 GOLES + OVER 0.5 GOLES 1T,XI Pendiente,0-2,10,7,O1.5:OK,VERDE
 2026-12-30,E0,Man United vs Sunderland,OVER 22.5 REMATES + OVER 2.5 TARJETAS,XI Pendiente,-,-,-,Pendiente,PENDIENTE
-2026-12-30,E0,Fulham vs Arsenal,Resp: X2 Arsenal (Justa >= 1.31),XI Pendiente,-,-,-,Pendiente,PENDIENTE
+2026-12-30,E0,Fulham vs Arsenal,Resp: X2 Arsenal (Justa >= 1.31),XI Pendiente,1-2,6,9,Rem:23 Tar:2,VERDE
 2026-12-30,MAN:A,Lourosa  vs Leiria,OVER 19.5 REMATES + OVER 6.5 SOT,Manual Stats,-,-,-,Pendiente,PENDIENTE
 2026-12-30,MAN:A,Benfica II vs Sporting II,OVER 22.5 REMATES + OVER 6.5 SOT,Manual Stats,-,-,-,Pendiente,PENDIENTE
 2026-12-30,MAN:A,Feirense vs Tondela,OVER 19.5 REMATES + UNDER 3.5 GOLES (o O0.5 + U4.5),Manual Stats,-,-,-,Pendiente,PENDIENTE
