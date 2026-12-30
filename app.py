@@ -22,7 +22,7 @@ from motor import (
     buscar_equipo_global, buscar_contexto_espn,
     buscar_respaldo_web_espn, calcular_h2h_btts,
     calcular_fuerza_mercado_b365, calcular_promedio_arbitro,
-    calcular_adn_tactico,
+    calcular_adn_tactico, calcular_hexagono_tactico,
     winsorizar_y_tendencia, calibrar,
     ejecutar_backtesting_global,
     matriz_poisson_dc, simulacion_montecarlo,
@@ -193,7 +193,7 @@ def cargar_base_local():
             pass
     df_sem = pd.read_csv(io.StringIO(SEMILLA_HOY))
     df_sem[COLS_BP].to_csv(ARCHIVO_BP, index=False)
-    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V9.9")
+    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V10.0")
     return df_sem[COLS_BP]
 
 def guardar_base_local(df):
@@ -346,6 +346,63 @@ def obtener_perfil_evolutivo(nombre):
             return row.to_dict()
     return None
 
+def dibujar_hexagono_svg(local, visita, hex_l, hex_v):
+    cx, cy, r_max = 210, 145, 86
+    ejes = ["SHOT", "PASS", "DRIB", "DEF", "STA", "INTY"]
+    angulos = [-90, -30, 30, 90, 150, 210]
+    vl = hex_l["vals"]
+    vv = hex_v["vals"]
+
+    def _pts(scale, vals_dict=None):
+        pts = []
+        for ej, ang in zip(ejes, angulos):
+            rad = math.radians(ang)
+            v_sc = (vals_dict[ej] / 100.0) if vals_dict else scale
+            x = cx + r_max * v_sc * math.cos(rad)
+            y = cy + r_max * v_sc * math.sin(rad)
+            pts.append((round(x, 1), round(y, 1)))
+        return pts
+
+    p100 = _pts(1.0)
+    p66 = _pts(0.66)
+    p33 = _pts(0.33)
+    pl = _pts(1.0, vl)
+    pv = _pts(1.0, vv)
+
+    svg = [
+        '<svg viewBox="0 0 420 295" style="width:100%; border-radius:10px; border:1px solid #2A3954; background:#0F172A; margin-bottom:8px;">',
+        f'<text x="14" y="20" fill="#10B981" font-size="11" font-weight="900">● {local[:18].upper()}</text>',
+        f'<text x="406" y="20" text-anchor="end" fill="#60A5FA" font-size="11" font-weight="900">● {visita[:18].upper()}</text>',
+        f'<polygon points="{" ".join([f"{x},{y}" for x,y in p100])}" fill="#1E293B" stroke="#334155" stroke-width="1.5"/>',
+        f'<polygon points="{" ".join([f"{x},{y}" for x,y in p66])}" fill="none" stroke="#334155" stroke-width="1"/>',
+        f'<polygon points="{" ".join([f"{x},{y}" for x,y in p33])}" fill="none" stroke="#334155" stroke-width="1"/>'
+    ]
+    for x, y in p100:
+        svg.append(f'<line x1="{cx}" y1="{cy}" x2="{x}" y2="{y}" stroke="#334155" stroke-width="1"/>')
+
+    svg.append(f'<polygon points="{" ".join([f"{x},{y}" for x,y in pl])}" fill="rgba(16,185,129,0.26)" stroke="#10B981" stroke-width="2.4"/>')
+    svg.append(f'<polygon points="{" ".join([f"{x},{y}" for x,y in pv])}" fill="rgba(59,130,246,0.24)" stroke="#60A5FA" stroke-width="2.4"/>')
+
+    for x, y in pl:
+        svg.append(f'<circle cx="{x}" cy="{y}" r="3.5" fill="#10B981"/>')
+    for x, y in pv:
+        svg.append(f'<circle cx="{x}" cy="{y}" r="3.5" fill="#60A5FA"/>')
+
+    pos_lbl = [
+        (210, 42, "middle"),
+        (338, 102, "start"),
+        (338, 196, "start"),
+        (210, 258, "middle"),
+        (82, 196, "end"),
+        (82, 102, "end")
+    ]
+    for ej, (lx, ly, anc) in zip(ejes, pos_lbl):
+        svg.append(f'<text x="{lx}" y="{ly}" text-anchor="{anc}" fill="#94A3B8" font-size="11" font-weight="800">{ej}</text>')
+        svg.append(f'<text x="{lx}" y="{ly+15}" text-anchor="{anc}" font-size="12" font-weight="900"><tspan fill="#10B981">{vl[ej]}</tspan> <tspan fill="#64748B">/</tspan> <tspan fill="#60A5FA">{vv[ej]}</tspan></text>')
+
+    svg.append('</svg>')
+    return "".join(svg)
+
 def autocompletar_stats_web(local, visita, perf):
     pw = PERFILES[perf]
     web_r = buscar_respaldo_web_espn(local, visita)
@@ -379,7 +436,6 @@ def _buscar_web_rss(consulta):
         return "\n".join(titulos)
     except Exception:
         return ""
-
 def responder_chat_leviatan(pregunta, df_bp, df_eq, tot_db):
     q = _limpiar_local(pregunta)
     cerr = df_bp[df_bp["Estado_Final"].isin(["VERDE", "ROJO"])] if not df_bp.empty else pd.DataFrame()
@@ -651,6 +707,7 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
     w = calcular_aprendizaje_ia(df_bp)
     prf_l = obtener_perfil_evolutivo(local)
     prf_v = obtener_perfil_evolutivo(visita)
+    hex_l, hex_v = calcular_hexagono_tactico(sl, sv, prf_l, prf_v)
 
     gf_l, _, nl = winsorizar_y_tendencia(sl["gf"], p["g"]*0.55)
     gc_l, _, _ = winsorizar_y_tendencia(sl["gc"], p["g"]*0.45)
@@ -881,15 +938,15 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
     flojos_str = " | ".join(w["alerta_flojos"]) if w["alerta_flojos"] else "Sin desviaciones criticas"
     diablo_str = " · ".join(diablo_alertas) if diablo_alertas else "Sin trampas de mercado detectadas"
 
-    cond_l = f"{prf_l['Perfil_Conducta']} ({prf_l['Muestras']}j)" if prf_l else "Aprendiendo en vivo"
-    cond_v = f"{prf_v['Perfil_Conducta']} ({prf_v['Muestras']}j)" if prf_v else "Aprendiendo en vivo"
+    cond_l = f"{prf_l['Perfil_Conducta']} ({prf_l['Muestras']}j)" if prf_l else hex_l["tactica"]
+    cond_v = f"{prf_v['Perfil_Conducta']} ({prf_v['Muestras']}j)" if prf_v else hex_v["tactica"]
 
     narrativa = [
-        f"1. CONDUCTA EVOLUTIVA IA: {local}: {cond_l} · {visita}: {cond_v}.",
-        f"2. ADN TACTICO: {adn_tag} · Piso remates: {adn_l.get('piso_rem',21)}/{adn_v.get('piso_rem',21)} · Ataque 1T: {adn_l.get('pct_1t',45):.0f}%/{adn_v.get('pct_1t',45):.0f}%.",
-        f"3. ARBITRO Y DISCIPLINA: {arb_label} · Proy tarjetas: {tar_tot:.1f} {sg_t} · Muestra {nl}/{nv}j.",
-        f"4. ABOGADO DEL DIABLO: {diablo_str}.",
-        f"5. MEMORIA IA ({len(df_bp)}j PROPIOS): {flojos_str}.",
+        f"1. TACTICA HEXAGONO: {local}: {cond_l} · {visita}: {cond_v}.",
+        f"2. FORTALEZAS: {local} ({hex_l['forts']}) · {visita} ({hex_v['forts']}).",
+        f"3. DEBILIDADES: {local} ({hex_l['debs']}) · {visita} ({hex_v['debs']}).",
+        f"4. ARBITRO Y DISCIPLINA: {arb_label} · Proy tarjetas: {tar_tot:.1f} {sg_t} · Muestra {nl}/{nv}j.",
+        f"5. ABOGADO DEL DIABLO: {diablo_str} · Memoria IA ({len(df_bp)}j): {flojos_str}.",
         f"6. LECTURA TOP ({len(verdes_top)} APROBADAS): {'🟢 ' + ' + '.join([f'{x[2]} ({x[3]:.0f}%)' for x in verdes_top]) if verdes_top else '🟡 Estudio/Aprendizaje (No va a Telegram ni cuenta en KPI)'}"
     ]
     return {
@@ -897,7 +954,8 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
         "ipa_l": ipa_l, "ipa_v": ipa_v, "muestra": f"{nl}/{nv}j",
         "tarjetas": tarjetas, "top_jug": top_jug, "narrativa": narrativa,
         "arb_label": arb_label, "rem_tot": rem_tot, "vol_rem": vol_rem,
-        "sot_tot": sot_tot, "cor_tot": cor_tot, "vol_cor": vol_cor, "techo_rem": techo_rem
+        "sot_tot": sot_tot, "cor_tot": cor_tot, "vol_cor": vol_cor, "techo_rem": techo_rem,
+        "hex_l": hex_l, "hex_v": hex_v
     }
 def _actualizar_perfil_evolutivo(equipo, gf_r, gc_r, sot_r, rem_r, cor_r, jugadores_nuevos):
     if not equipo or len(str(equipo).strip()) < 3:
@@ -1036,10 +1094,8 @@ def _buscar_resultado_api_football(fecha_str, loc_q, vis_q):
             st_s = fx.get("fixture", {}).get("status", {}).get("short", "")
             if st_s not in ["FT", "AET", "PEN"]:
                 continue
-            eh_raw = fx.get("teams", {}).get("home", {}).get("name", "")
-            ea_raw = fx.get("teams", {}).get("away", {}).get("name", "")
-            eh = _limpiar_local(eh_raw)
-            ea = _limpiar_local(ea_raw)
+            eh = _limpiar_local(fx.get("teams", {}).get("home", {}).get("name", ""))
+            ea = _limpiar_local(fx.get("teams", {}).get("away", {}).get("name", ""))
             if (loc_q in eh or eh in loc_q) and (vis_q in ea or ea in vis_q):
                 gh = int(fx.get("goals", {}).get("home") or 0)
                 ga = int(fx.get("goals", {}).get("away") or 0)
@@ -1312,343 +1368,3 @@ def auto_auditar_pendientes():
             hubo_cambios = True
     if hubo_cambios:
         guardar_base_local(st.session_state.base_propia)
-db_ligas = cargar_todas_las_ligas()
-tot_partidos_db = sum(len(v["df"]) for v in db_ligas.values())
-bt_global = ejecutar_backtesting_global(db_ligas)
-df_bp = st.session_state.base_propia
-n_analizados = len(df_bp)
-n_verdes = int((df_bp["Estado_Final"] == "VERDE").sum()) if not df_bp.empty else 0
-n_rojos = int((df_bp["Estado_Final"] == "ROJO").sum()) if not df_bp.empty else 0
-n_aprend = int((df_bp["Estado_Final"] == "APRENDIZAJE").sum()) if not df_bp.empty else 0
-n_auditados = n_verdes + n_rojos
-acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
-gh_ok = bool(str(st.secrets.get("GITHUB_TOKEN", "")).strip())
-af_ok = bool(str(st.secrets.get("API_FOOTBALL_KEY", "")).strip())
-
-st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V9.9 {"☁️ CLOUD" if gh_ok else ""} {"🌍 API-FB" if af_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Perfiles Evolutivos IA + Jugadores Reales · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
-
-st.markdown(f"""
-<div class="kpi-grid">
-  <div class="kpi-box"><div class="kpi-lbl">ANALIZADOS</div><div class="kpi-val">{n_analizados}</div><div class="kpi-sub">+{n_aprend} de estudio IA</div></div>
-  <div class="kpi-box"><div class="kpi-lbl">ACIERTOS ({acc_txt})</div><div class="kpi-val" style="color:#10B981 !important;">{n_verdes} <span style="font-size:13px;color:#94A3B8;">/ {n_auditados}</span></div><div class="kpi-sub">Solo picks oficiales</div></div>
-  <div class="kpi-box"><div class="kpi-lbl">ERRORES</div><div class="kpi-val" style="color:#EF4444 !important;">{n_rojos}</div><div class="kpi-sub">Desviaciones oficiales</div></div>
-  <div class="kpi-box"><div class="kpi-lbl">PERFILES IA</div><div class="kpi-val" style="color:#4ADE80 !important;">{len(st.session_state.perfiles_ia)}</div><div class="kpi-sub">{len(st.session_state.equipos_manual)} Manuales + {tot_partidos_db:,} CSV</div></div>
-</div>
-""", unsafe_allow_html=True)
-
-tabs = st.tabs(["📊 Calcular", "🛠️ Manual", "🐺 Chat IA", "🗂️ Base"])
-
-with tabs[0]:
-    opciones_liga = ["Todas / Auto + Ligas Web ESPN"] + [f"{nom} [{cod}]" for nom, (cod, _) in LIGAS_COD.items()]
-    sel_liga = st.selectbox("Competicion", opciones_liga, label_visibility="collapsed")
-    cod_filtro = None if sel_liga.startswith("Todas") else sel_liga.split("[")[-1].replace("]", "")
-
-    cartelera_hoy = obtener_cartelera_espn(cod_filtro)
-    def_l, def_v = "Arsenal", "Aston Villa"
-    if cartelera_hoy:
-        opciones_part = ["✍️ Escribir equipos manualmente..."] + [p[0] for p in cartelera_hoy]
-        sel_part = st.selectbox("Cartelera del dia", opciones_part, index=1, label_visibility="collapsed")
-        if sel_part != "✍️ Escribir equipos manualmente...":
-            idx_p = opciones_part.index(sel_part) - 1
-            def_l, def_v = cartelera_hoy[idx_p][1], cartelera_hoy[idx_p][2]
-    else:
-        st.caption("ℹ️ Sin cartelera abierta en ESPN para esta liga; escribi los equipos abajo o usa 🛠️ Manual.")
-
-    c1, c2 = st.columns(2)
-    txt_l = c1.text_input("Local", value=def_l)
-    txt_v = c2.text_input("Visita", value=def_v)
-
-    with st.expander("🩺 Bajas columna vertebral (opcional)"):
-        cb1, cb2 = st.columns(2)
-        b_of_l = cb1.checkbox("Baja Ataque L (-12%)")
-        b_df_l = cb1.checkbox("Baja Defensa L (+12%)")
-        b_of_v = cb2.checkbox("Baja Ataque V (-12%)")
-        b_df_v = cb2.checkbox("Baja Defensa V (+12%)")
-
-    res_l = buscar_equipo_global(db_ligas, txt_l, cod_filtro)
-    res_v = buscar_equipo_global(db_ligas, txt_v, cod_filtro)
-
-    if isinstance(res_l, dict) and res_l.get("ambiguo"):
-        cands_l = res_l["candidatos"]
-        idx_l = st.selectbox("Local exacto:", range(len(cands_l)), format_func=lambda i: f"{cands_l[i][0]} ({cands_l[i][2]})")
-        res_l = cands_l[idx_l]
-
-    if isinstance(res_v, dict) and res_v.get("ambiguo"):
-        cands_v = res_v["candidatos"]
-        idx_v = st.selectbox("Visita exacta:", range(len(cands_v)), format_func=lambda i: f"{cands_v[i][0]} ({cands_v[i][2]})")
-        res_v = cands_v[idx_v]
-
-    if st.button("🚀 ESCANEAR PARTIDO", use_container_width=True):
-        pen_m = (0.88 if b_of_l else 1.0, 1.12 if b_df_l else 1.0, 0.88 if b_of_v else 1.0, 1.12 if b_df_v else 1.0)
-        if res_l and res_v and not isinstance(res_l, dict) and not isinstance(res_v, dict):
-            eq_l, cod_l, nom_l, perf_l, df_l = res_l
-            eq_v, cod_v, nom_v, perf_v, df_v = res_v
-            interliga = (cod_l != cod_v)
-            xi_info = buscar_contexto_espn(cod_l, eq_l, eq_v)
-            sl = extraer_series_equipo(df_l, eq_l, True, perf_l)
-            sv = extraer_series_equipo(df_v, eq_v, False, perf_v)
-            h2h_d = calcular_h2h_btts(df_l, eq_l, eq_v) if not interliga else (None, 0)
-            out = analizar_partido(eq_l, eq_v, sl, sv, perf_l, st.session_state.base_propia, xi_info, bt_global, interliga, h2h_d, pen_m, df_l)
-            st.session_state.ultimo_scan = {"local": eq_l, "visita": eq_v, "liga": f"{cod_l}/{cod_v}" if interliga else cod_l, "nom_liga": f"{nom_l} vs {nom_v}" if interliga else nom_l, "out": out, "xi": xi_info}
-        else:
-            web_res = buscar_respaldo_web_espn(txt_l, txt_v)
-            if web_res.get("ok"):
-                eq_l, eq_v = web_res["local"], web_res["visita"]
-                perf_w = web_res.get("perf", "B")
-                pw = PERFILES[perf_w]
-                xi_info = buscar_contexto_espn(web_res["slug"], eq_l, eq_v)
-                gfl, gcl, gfv, gcv = web_res["gfl"], web_res["gcl"], web_res["gfv"], web_res["gcv"]
-                ptsl = web_res.get("ptsl", [3 if a>b else(1 if a==b else 0) for a,b in zip(gfl,gcl)])
-                ptsv = web_res.get("ptsv", [3 if a>b else(1 if a==b else 0) for a,b in zip(gfv,gcv)])
-                reml = web_res.get("reml") or [pw["r"]]*len(gfl)
-                remv = web_res.get("remv") or [pw["r"]]*len(gfv)
-                sotl = web_res.get("sotl") or [pw["sot"]]*len(gfl)
-                sotv = web_res.get("sotv") or [pw["sot"]]*len(gfv)
-                corl = web_res.get("corl") or [pw["c"]]*len(gfl)
-                corv = web_res.get("corv") or [pw["c"]]*len(gfv)
-                sl_w = {"gf": gfl, "gc": gcl, "goles_1t": [], "rf": [x*0.5 for x in reml], "rc": [x*0.5 for x in reml], "sf": [x*0.5 for x in sotl], "sc": [x*0.5 for x in sotl], "cf": [x*0.5 for x in corl], "cc": [x*0.5 for x in corl], "tf": [pw["t"]*0.5]*len(gfl), "goles_tot": [a+b for a,b in zip(gfl,gcl)], "btts_hist": [1 if(a>0 and b>0) else 0 for a,b in zip(gfl,gcl)], "cor_tot": corl, "rem_tot": reml, "sot_tot": sotl, "tar_tot": [pw["t"]]*len(gfl), "pts": ptsl, "no_pierde": [1 if a>=b else 0 for a,b in zip(gfl,gcl)], "fuerza_mkt": 0.42, "n_vig": len(gfl), "adn": {"piso_rem": 20.5, "adn": "ESTANDAR", "pct_1t": 45.0, "baja_ganando": True}}
-                sv_w = {"gf": gfv, "gc": gcv, "goles_1t": [], "rf": [x*0.5 for x in remv], "rc": [x*0.5 for x in remv], "sf": [x*0.5 for x in sotv], "sc": [x*0.5 for x in sotv], "cf": [x*0.5 for x in corv], "cc": [x*0.5 for x in corv], "tf": [pw["t"]*0.5]*len(gfv), "goles_tot": [a+b for a,b in zip(gfv,gcv)], "btts_hist": [1 if(a>0 and b>0) else 0 for a,b in zip(gfv,gcv)], "cor_tot": corv, "rem_tot": remv, "sot_tot": sotv, "tar_tot": [pw["t"]]*len(gfv), "pts": ptsv, "no_pierde": [1 if a>=b else 0 for a,b in zip(gfv,gcv)], "fuerza_mkt": 0.42, "n_vig": len(gfv), "adn": {"piso_rem": 20.5, "adn": "ESTANDAR", "pct_1t": 45.0, "baja_ganando": True}}
-                out = analizar_partido(eq_l, eq_v, sl_w, sv_w, perf_w, st.session_state.base_propia, xi_info, bt_global, False, (None, 0), pen_m)
-                st.session_state.ultimo_scan = {"local": eq_l, "visita": eq_v, "liga": f"WEB:{web_res['slug']}", "nom_liga": f"Web ESPN ({web_res['slug']} · Perfil {perf_w})", "out": out, "xi": xi_info}
-            else:
-                st.session_state.pop("ultimo_scan", None)
-                st.markdown('<div class="card-y"><b>⚠️ Liga sin CSV ni datos abiertos en ESPN. Cargalo en 🛠️ Manual (y queda guardado en tu nube para siempre).</b></div>', unsafe_allow_html=True)
-
-        if "ultimo_scan" in st.session_state:
-            sc_a = st.session_state.ultimo_scan
-            _registrar_en_pizarra_y_telegram(sc_a["local"], sc_a["visita"], sc_a["out"], sc_a["xi"], sc_a["liga"])
-            verdes_auto = [t[2] for t in sc_a["out"]["tarjetas"] if t[5] == "APROBADA"]
-            todas_str = " ; ".join([f"[{'G' if t[5]=='APROBADA' else 'Y'}]{t[2]}" for t in sc_a["out"]["tarjetas"]])
-            sel_auto = " + ".join(verdes_auto[:2]) if verdes_auto else f"ESTUDIO: {sc_a['out']['tarjetas'][0][2]}"
-            est_ini = "PENDIENTE" if verdes_auto else "ESTUDIO"
-            part_str = f"{sc_a['local']} vs {sc_a['visita']}"
-            fecha_str = sc_a["xi"]["fecha_partido"]
-            ya_existe = False
-            if not st.session_state.base_propia.empty:
-                ya_existe = ((st.session_state.base_propia["Fecha"] == fecha_str) & (st.session_state.base_propia["Partido"] == part_str)).any()
-            if not ya_existe:
-                nueva_f = pd.DataFrame([{"Fecha": fecha_str, "Liga": sc_a["liga"], "Partido": part_str, "Seleccion": sel_auto, "Contexto_XI": todas_str[:240], "Marcador_FT": "-", "Corners_Real": "-", "SOT_Real": "-", "Detalle_Patas": "Pendiente", "Estado_Final": est_ini}])
-                st.session_state.base_propia = pd.concat([nueva_f, st.session_state.base_propia], ignore_index=True)
-                guardar_base_local(st.session_state.base_propia)
-
-    if "ultimo_scan" in st.session_state:
-        sc = st.session_state.ultimo_scan
-        out = sc["out"]
-        xi = sc["xi"]
-        col_l = obtener_colores_camiseta(sc["local"], True)
-        col_v = obtener_colores_camiseta(sc["visita"], False)
-        st.markdown(dibujar_cancha_svg(sc["local"], sc["visita"], xi["xi_l"], xi["xi_v"], out["arb_label"], col_l, col_v), unsafe_allow_html=True)
-
-        est_xi = "✅ XI Oficial" if xi.get("xi_confirmado") else "⏳ XI Probable"
-        st.markdown(f'<div class="card-info"><b>{sc["nom_liga"]}</b> · <span class="bdg-b">{est_xi}</span><br><div class="det-txt" style="margin-top:4px;"><b>Regimen:</b> {out["regimen"]} · <b>Muestra:</b> {out["muestra"]}<br><b>GC:</b> {out["gc_l"]:.2f} vs {out["gc_v"]:.2f} · <b>GK:</b> {out["gk_l"]*100:.0f}% vs {out["gk_v"]*100:.0f}% · <b>IPA:</b> {out["ipa_l"]} vs {out["ipa_v"]}</div></div>', unsafe_allow_html=True)
-
-        narr_html = "<br>".join([f"• {linea}" for linea in out["narrativa"]])
-        st.markdown(f'<div class="card-info"><div style="font-weight:900;color:#4ADE80;margin-bottom:4px;">🧠 VEREDICTO TACTICO</div><div class="det-txt">{narr_html}</div></div>', unsafe_allow_html=True)
-
-        jug_html = "<br>".join([f"• <b>{nom}</b> — 1+SOT: <b>{p1s:.0f}%</b> · 1+Gol: <b>{p1g:.0f}%</b>" for p1s, p2s, p1g, p2g, nom in out["top_jug"]])
-        st.markdown(f'<div class="card-info" style="border-left:5px solid #4ADE80;"><b>🎯 JUGADORES DESTACADOS</b><div class="det-txt" style="margin-top:4px;">{jug_html}</div></div>', unsafe_allow_html=True)
-
-        for _, tit, sel, prob, det, est, stk, sug in out["tarjetas"]:
-            cls = "card-g" if est=="APROBADA" else "card-y"
-            bdg = f'<span class="bdg-g">🟢 {est} · {stk}</span>' if est=="APROBADA" else f'<span class="bdg-y">🟡 RESP · {stk}</span>'
-            cj = round(100.0 / max(1.0, prob), 2)
-            cv = round(cj * 1.04, 2)
-            sug_html = f'<div class="sug-amb">{sug}</div>' if est != "APROBADA" else ""
-            st.markdown(f'<div class="{cls}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>{tit}</b>{bdg}</div><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">Justa: <b>{cj}</b> (Valor &gt;= <b>{cv}</b>) · {det}</div>{sug_html}</div>', unsafe_allow_html=True)
-
-        with st.expander("🛑 FRENO ANTI-TRAMPA BETANO (Chequea si la linea que te piden es segura)"):
-            fa1, fa2 = st.columns([1.4, 1.0])
-            merc_chk = fa1.selectbox("Mercado Betano", ["Remates Totales", "Tiros al Arco (SOT)", "Corners Totales"], label_visibility="collapsed")
-            val_bet = fa2.number_input("Linea Betano", min_value=1.5, max_value=45.0, value=21.5, step=1.0, label_visibility="collapsed")
-            if merc_chk == "Remates Totales":
-                z = (val_bet - out["rem_tot"]) / max(2.2, out["vol_rem"])
-                p_real = max(5.0, min(95.0, 0.5 * (1.0 - math.erf(z / math.sqrt(2.0))) * 100.0))
-                if val_bet > out["techo_rem"] or p_real < 78.0:
-                    st.markdown(f'<div class="card-y"><b>🔴 FRENO DE MANO ({p_real:.0f}% real) — TRAMPA BETANO.</b> El techo seguro es <b>{out["techo_rem"]}</b>. No subas a <b>{val_bet}</b>; usa <b>SOT</b>.</div>', unsafe_allow_html=True)
-                else:
-                    st.markdown(f'<div class="card-g"><b>🟢 LINEA SEGURA ({p_real:.0f}% real) — ADELANTE.</b></div>', unsafe_allow_html=True)
-            elif merc_chk == "Tiros al Arco (SOT)":
-                z = (val_bet - out["sot_tot"]) / 1.8
-                p_real = max(5.0, min(95.0, 0.5 * (1.0 - math.erf(z / math.sqrt(2.0))) * 100.0))
-                cls_f = "card-g" if p_real >= 78.0 else "card-y"
-                msg_f = "🟢 LINEA SEGURA — ADELANTE" if p_real >= 78.0 else "🔴 FRENO DE MANO — DEMASIADO ALTA"
-                st.markdown(f'<div class="{cls_f}"><b>{msg_f} ({p_real:.0f}% real · Proy: {out["sot_tot"]:.1f}).</b></div>', unsafe_allow_html=True)
-            else:
-                z = (val_bet - out["cor_tot"]) / max(1.8, out["vol_cor"])
-                p_real = max(5.0, min(95.0, 0.5 * (1.0 - math.erf(z / math.sqrt(2.0))) * 100.0))
-                cls_f = "card-g" if p_real >= 78.0 else "card-y"
-                msg_f = "🟢 LINEA SEGURA — ADELANTE" if p_real >= 78.0 else "🔴 FRENO DE MANO — DEMASIADO ALTA"
-                st.markdown(f'<div class="{cls_f}"><b>{msg_f} ({p_real:.0f}% real · Proy: {out["cor_tot"]:.1f}).</b></div>', unsafe_allow_html=True)
-
-    _actualizar_estados_pizarra()
-    if st.session_state.pizarra_viva:
-        st.markdown(f'<div style="font-size:12px;font-weight:900;color:#4ADE80;margin:8px 0 4px 0;letter-spacing:0.6px;">🎯 PIZARRA DEL DIA ({len(st.session_state.pizarra_viva)} ANALIZADOS · REINICIA A LAS 00:00 HS)</div>', unsafe_allow_html=True)
-        for i_pz, pz in enumerate(st.session_state.pizarra_viva, start=1):
-            num_s = f"{i_pz:02d}"
-            est_r = pz.get("estado_res", "PENDIENTE")
-            cls_pz = "piz-row piz-verde" if est_r == "VERDE" else ("piz-row piz-rojo" if est_r == "ROJO" else ("piz-row" if pz.get("es_rec") else "piz-row piz-amb"))
-            tag_fin = " · ✅ ACERTADO" if est_r == "VERDE" else (" · ❌ FALLADO" if est_r == "ROJO" else "")
-            st.markdown(f"""
-            <div class="{cls_pz}">
-              <div class="piz-top"><span class="piz-num">{num_s}</span><span class="piz-match">{pz['local']} vs {pz['visita']}{pz.get('marcador','')}{tag_fin}</span></div>
-              <div class="piz-sub">{pz['sub']}</div>
-              <div class="piz-pick">{pz['pick']}</div>
-            </div>
-            """, unsafe_allow_html=True)
-        if st.button("🗑️ Limpiar pizarra manualmente", use_container_width=True):
-            st.session_state.pizarra_viva = []
-            st.rerun()
-
-with tabs[1]:
-    opciones_perf = [
-        "A — Alta (Australia, Ale, Hol, Ing)",
-        "B — Media (Esp, Ita, Por, Ascenso)",
-        "C — Cerrada (Egipto, Arg, Serie B)"
-    ]
-    sel_perf = st.selectbox("Ritmo Liga", opciones_perf, index=0, label_visibility="collapsed")
-    m_p = sel_perf[0]
-
-    h1, h2, h3 = st.columns([1.1, 1.3, 1.1])
-    m_l = h1.text_input("L", "Melbourne Victory", label_visibility="collapsed")
-    h2.markdown('<div class="stat-mid" style="color:#4ADE80 !important;">ESTADISTICAS</div>', unsafe_allow_html=True)
-    m_v = h3.text_input("V", "Wellington Phoenix", label_visibility="collapsed")
-
-    if st.button("🔍 AUTO-COMPLETAR DATOS DESDE WEB", use_container_width=True):
-        auto_d = autocompletar_stats_web(m_l, m_v, m_p)
-        if auto_d.get("ok"):
-            st.session_state.auto_man = auto_d
-            st.markdown(f'<div class="card-g"><b>✅ Datos reales cargados desde {auto_d["fuente"]}.</b></div>', unsafe_allow_html=True)
-        else:
-            st.session_state.pop("auto_man", None)
-            st.markdown('<div class="card-y"><b>⚠️ Sin datos abiertos en ESPN para estos equipos; cargalos abajo (deja Bloqueados en 0.0 y LEVIATAN los calcula solo).</b></div>', unsafe_allow_html=True)
-
-    mem_l = st.session_state.auto_man["l"] if "auto_man" in st.session_state else buscar_equipo_guardado(m_l)
-    mem_v = st.session_state.auto_man["v"] if "auto_man" in st.session_state else buscar_equipo_guardado(m_v)
-    if mem_l or mem_v:
-        tags_m = []
-        if mem_l:
-            tags_m.append(f"{m_l}: OK")
-        if mem_v:
-            tags_m.append(f"{m_v}: OK")
-        st.markdown(f'<div class="card-info" style="padding:6px 10px;"><span class="bdg-b">📚 DATOS DETECTADOS</span> <span class="det-txt">{" · ".join(tags_m)}</span></div>', unsafe_allow_html=True)
-
-    def fila_betano(etiqueta, val_l, val_v, min_v, max_v, stp, key_p):
-        r1, r2, r3 = st.columns([1.0, 1.4, 1.0])
-        vl = r1.number_input(etiqueta + " L", min_value=min_v, max_value=max_v, value=val_l, step=stp, key=key_p+"_l", label_visibility="collapsed")
-        r2.markdown(f'<div class="stat-mid">{etiqueta}</div>', unsafe_allow_html=True)
-        vv = r3.number_input(etiqueta + " V", min_value=min_v, max_value=max_v, value=val_v, step=stp, key=key_p+"_v", label_visibility="collapsed")
-        return vl, vv
-
-    pj_l, pj_v = fila_betano("Partidos Jug.", int(mem_l["PJ"]) if mem_l else 8, int(mem_v["PJ"]) if mem_v else 8, 1, 50, 1, "pj")
-    gfl, gfv = fila_betano("Goles Anot.", float(mem_l["GF"]) if mem_l else 1.2, float(mem_v["GF"]) if mem_v else 2.1, 0.0, 5.0, 0.1, "gf")
-    gcl, gcv = fila_betano("Goles Conc.", float(mem_l["GC"]) if mem_l else 1.2, float(mem_v["GC"]) if mem_v else 1.0, 0.0, 5.0, 0.1, "gc")
-    xgl, xgv = fila_betano("xGoles", float(mem_l["xG"]) if mem_l else 0.85, float(mem_v["xG"]) if mem_v else 1.72, 0.0, 5.0, 0.05, "xg")
-    sotl, sotv = fila_betano("Tiros al Arco", float(mem_l["SOT"]) if mem_l else 3.0, float(mem_v["SOT"]) if mem_v else 4.2, 0.0, 15.0, 0.1, "sot")
-    desvl, desvv = fila_betano("Desviados", float(mem_l["Desviados"]) if mem_l else 3.9, float(mem_v["Desviados"]) if mem_v else 5.0, 0.0, 15.0, 0.1, "desv")
-    bloql, bloqv = fila_betano("Bloqueados (0=Auto)", float(mem_l["Bloqueados"]) if mem_l else 0.0, float(mem_v["Bloqueados"]) if mem_v else 0.0, 0.0, 15.0, 0.1, "bloq")
-    corl, corv = fila_betano("Corners", float(mem_l["Corners"]) if mem_l else 3.5, float(mem_v["Corners"]) if mem_v else 4.1, 0.0, 15.0, 0.1, "cor")
-    tarl, tarv = fila_betano("Amarillas", float(mem_l["Amarillas"]) if mem_l else 2.2, float(mem_v["Amarillas"]) if mem_v else 1.0, 0.0, 10.0, 0.1, "tar")
-    vil, viv = fila_betano("Vallas Inv.", int(mem_l["Vallas_Inv"]) if mem_l else 1, int(mem_v["Vallas_Inv"]) if mem_v else 3, 0, 30, 1, "vi")
-
-    pk1, pk2 = st.columns(2)
-    pico_l = pk1.checkbox("Pico L (-15%)")
-    pico_v = pk2.checkbox("Pico V (-15%)")
-
-    if st.button("⚡ CALCULAR Y GUARDAR EN NUBE", use_container_width=True):
-        st.session_state.pop("auto_man", None)
-        hoy_s = _hoy_arg()
-        bloq_l_ef = bloql if bloql > 0 else round((sotl + desvl) * 0.28, 1)
-        bloq_v_ef = bloqv if bloqv > 0 else round((sotv + desvv) * 0.28, 1)
-        registrar_equipo_manual({"Equipo": m_l, "Liga_Perfil": m_p, "PJ": pj_l, "GF": gfl, "GC": gcl, "xG": xgl, "SOT": sotl, "Desviados": desvl, "Bloqueados": bloq_l_ef, "Corners": corl, "Amarillas": tarl, "Vallas_Inv": vil, "Ultima_Act": hoy_s})
-        registrar_equipo_manual({"Equipo": m_v, "Liga_Perfil": m_p, "PJ": pj_v, "GF": gfv, "GC": gcv, "xG": xgv, "SOT": sotv, "Desviados": desvv, "Bloqueados": bloq_v_ef, "Corners": corv, "Amarillas": tarv, "Vallas_Inv": viv, "Ultima_Act": hoy_s})
-
-        f_l = 0.85 if pico_l else 1.0
-        f_v = 0.85 if pico_v else 1.0
-        gf_ef_l = ((gfl * 0.6 + xgl * 0.4) * f_l) * max(0.82, 1.0 - (viv / max(1, pj_v)) * 0.25)
-        gf_ef_v = ((gfv * 0.6 + xgv * 0.4) * f_v) * max(0.82, 1.0 - (vil / max(1, pj_l)) * 0.25)
-        gc_ef_l = gcl * max(0.80, 1.0 - (vil / max(1, pj_l)) * 0.25)
-        gc_ef_v = gcv * max(0.80, 1.0 - (viv / max(1, pj_v)) * 0.25)
-        cor_part = (corl * f_l) + (corv * f_v)
-        rem_l_tot = (sotl + desvl + bloq_l_ef) * f_l
-        rem_v_tot = (sotv + desvv + bloq_v_ef) * f_v
-        rem_part = rem_l_tot + rem_v_tot
-        sot_part = (sotl * f_l) + (sotv * f_v)
-        tar_part = tarl + tarv
-        n_m = min(8, max(3, min(pj_l, pj_v)))
-        sl_m = {"gf": [gf_ef_l]*n_m, "gc": [gc_ef_l]*n_m, "goles_1t": [], "rf": [rem_l_tot]*n_m, "rc": [rem_v_tot]*n_m, "sf": [sotl]*n_m, "sc": [sotv]*n_m, "cf": [corl]*n_m, "cc": [corv]*n_m, "tf": [tarl]*n_m, "goles_tot": [gf_ef_l+gc_ef_l]*n_m, "btts_hist": [1 if (gf_ef_l>=1.05 and gf_ef_v>=1.05) else 0]*n_m, "cor_tot": [cor_part]*n_m, "rem_tot": [rem_part]*n_m, "sot_tot": [sot_part]*n_m, "tar_tot": [tar_part]*n_m, "pts": [2 if gf_ef_l>gc_ef_l else 1]*n_m, "no_pierde": [1 if gf_ef_l>=gc_ef_l else 0]*n_m, "fuerza_mkt": 0.42, "n_vig": n_m, "adn": {"piso_rem": rem_part, "adn": "ESTANDAR", "pct_1t": 45.0, "baja_ganando": True}}
-        sv_m = {"gf": [gf_ef_v]*n_m, "gc": [gc_ef_v]*n_m, "goles_1t": [], "rf": [rem_v_tot]*n_m, "rc": [rem_l_tot]*n_m, "sf": [sotv]*n_m, "sc": [sotl]*n_m, "cf": [corv]*n_m, "cc": [corl]*n_m, "tf": [tarv]*n_m, "goles_tot": [gf_ef_v+gc_ef_v]*n_m, "btts_hist": [1 if (gf_ef_l>=1.05 and gf_ef_v>=1.05) else 0]*n_m, "cor_tot": [cor_part]*n_m, "rem_tot": [rem_part]*n_m, "sot_tot": [sot_part]*n_m, "tar_tot": [tar_part]*n_m, "pts": [2 if gf_ef_v>gc_ef_v else 1]*n_m, "no_pierde": [1 if gf_ef_v>=gc_ef_l else 0]*n_m, "fuerza_mkt": 0.42, "n_vig": n_m, "adn": {"piso_rem": rem_part, "adn": "ESTANDAR", "pct_1t": 45.0, "baja_ganando": True}}
-        xi_m = {"arbitro": "Estadisticas Manuales Guardadas", "xi_confirmado": False, "xi_l": [], "xi_v": [], "fecha_partido": hoy_s, "estado_partido": "pre"}
-        out_m = analizar_partido(m_l, m_v, sl_m, sv_m, m_p, st.session_state.base_propia, xi_m, bt_global, False)
-        _registrar_en_pizarra_y_telegram(m_l, m_v, out_m, xi_m, f"MAN:{m_p}")
-
-        verdes_m = [t[2] for t in out_m["tarjetas"] if t[5] == "APROBADA"]
-        todas_m = " ; ".join([f"[{'G' if t[5]=='APROBADA' else 'Y'}]{t[2]}" for t in out_m["tarjetas"]])
-        sel_m = " + ".join(verdes_m[:2]) if verdes_m else f"ESTUDIO: {out_m['tarjetas'][0][2]}"
-        est_m = "PENDIENTE" if verdes_m else "ESTUDIO"
-        part_m = f"{m_l} vs {m_v}"
-        if st.session_state.base_propia.empty or not ((st.session_state.base_propia["Fecha"] == hoy_s) & (st.session_state.base_propia["Partido"] == part_m)).any():
-            nueva_m = pd.DataFrame([{"Fecha": hoy_s, "Liga": f"MAN:{m_p}", "Partido": part_m, "Seleccion": sel_m, "Contexto_XI": todas_m[:240], "Marcador_FT": "-", "Corners_Real": "-", "SOT_Real": "-", "Detalle_Patas": "Pendiente", "Estado_Final": est_m}])
-            st.session_state.base_propia = pd.concat([nueva_m, st.session_state.base_propia], ignore_index=True)
-            guardar_base_local(st.session_state.base_propia)
-
-        st.markdown(f'<div class="card-g"><b>☁️ Equipos guardados en GitHub (Bloqueados calculados: {bloq_l_ef} / {bloq_v_ef}).</b></div>', unsafe_allow_html=True)
-        narr_m = "<br>".join([f"• {linea}" for linea in out_m["narrativa"]])
-        st.markdown(f'<div class="card-info"><div style="font-weight:900;color:#4ADE80;margin-bottom:4px;">🧠 VEREDICTO MANUAL · {m_l} vs {m_v}</div><div class="det-txt">{narr_m}</div></div>', unsafe_allow_html=True)
-        for _, tit, sel, prob, det, est, stk, sug in out_m["tarjetas"]:
-            cls = "card-g" if est=="APROBADA" else "card-y"
-            bdg = f'<span class="bdg-g">🟢 {est} · {stk}</span>' if est=="APROBADA" else f'<span class="bdg-y">🟡 RESP · {stk}</span>'
-            cj = round(100.0 / max(1.0, prob), 2)
-            cv = round(cj * 1.04, 2)
-            sug_html = f'<div class="sug-amb">{sug}</div>' if est != "APROBADA" else ""
-            st.markdown(f'<div class="{cls}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>{tit}</b>{bdg}</div><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">Justa: <b>{cj}</b> (Valor &gt;= <b>{cv}</b>) · {det}</div>{sug_html}</div>', unsafe_allow_html=True)
-
-with tabs[2]:
-    st.markdown('<div class="card-info"><b>🐺 ASISTENTE TACTICO LEVIATAN AI</b><div class="det-txt">Conectado al motor matematico real + Perfiles Evolutivos IA + Base Permanente.</div></div>', unsafe_allow_html=True)
-    if "chat_hist" not in st.session_state:
-        st.session_state.chat_hist = [{"rol": "ia", "txt": "🐺 Hola Pedro. Tengo conectados el motor matematico real, los perfiles evolutivos de cada equipo y tus 41,708 partidos CSV. ¿Que partido o equipo queres revisar?"}]
-    for m_chat in st.session_state.chat_hist[-8:]:
-        cls_c = "card-g" if m_chat["rol"] == "ia" else "card-info"
-        st.markdown(f'<div class="{cls_c}"><div class="det-txt">{m_chat["txt"].replace(chr(10), "<br>")}</div></div>', unsafe_allow_html=True)
-    preg_u = st.text_input("Escribi tu consulta para LEVIATAN...", key="input_chat_lev", label_visibility="collapsed")
-    if st.button("💬 PREGUNTAR A LEVIATAN", use_container_width=True) and preg_u.strip():
-        st.session_state.chat_hist.append({"rol": "user", "txt": f"👤 {preg_u}"})
-        resp_ia = responder_chat_leviatan(preg_u, st.session_state.base_propia, st.session_state.equipos_manual, tot_partidos_db)
-        st.session_state.chat_hist.append({"rol": "ia", "txt": resp_ia})
-        st.rerun()
-
-with tabs[3]:
-    auto_auditar_pendientes()
-    c_t1, c_t2 = st.columns(2)
-    with c_t1:
-        if st.button("⚡ Auditar + Sync Nube", use_container_width=True):
-            auto_auditar_pendientes()
-            guardar_base_local(st.session_state.base_propia)
-            st.cache_data.clear()
-            st.rerun()
-    with c_t2:
-        if st.button("📲 Probar Telegram", use_container_width=True):
-            if enviar_telegram("🐺 LEVIATAN AI 2027 · V9.9 Perfiles Evolutivos + Jugadores Reales Activo ✅", silencioso=False):
-                st.markdown('<div class="card-g"><b>✅ Mensaje enviado a Telegram.</b></div>', unsafe_allow_html=True)
-
-    st.markdown('<div class="det-txt" style="font-weight:800;margin-top:6px;">🧬 PERFILES EVOLUTIVOS IA (CONDUCTA + JUGADORES REALES)</div>', unsafe_allow_html=True)
-    if not st.session_state.perfiles_ia.empty:
-        st.dataframe(st.session_state.perfiles_ia, use_container_width=True, hide_index=True)
-    else:
-        st.caption("ℹ️ Se llena automaticamente cada vez que termina y se audita un partido.")
-
-    st.markdown('<div class="det-txt" style="font-weight:800;margin-top:8px;">📋 HISTORIAL DE PRONOSTICOS (NUBE PERMANENTE)</div>', unsafe_allow_html=True)
-    if not st.session_state.base_propia.empty:
-        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v99")
-        if not ed.equals(st.session_state.base_propia):
-            st.session_state.base_propia = ed
-            guardar_base_local(ed)
-
-    st.markdown('<div class="det-txt" style="font-weight:800;margin-top:8px;">📚 EQUIPOS MANUALES GUARDADOS (BASE PROPIA)</div>', unsafe_allow_html=True)
-    if not st.session_state.equipos_manual.empty:
-        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v99")
-        if not ed_eq.equals(st.session_state.equipos_manual):
-            st.session_state.equipos_manual = ed_eq
-            csv_eq = ed_eq.to_csv(index=False)
-            with open(ARCHIVO_EQ, "w", encoding="utf-8") as f:
-                f.write(csv_eq)
-            _gh_api(ARCHIVO_EQ, "PUT", csv_eq, "Edit EQUIPOS_MANUAL")
