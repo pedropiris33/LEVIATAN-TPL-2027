@@ -31,8 +31,10 @@ from motor import (
 
 COLS_BP = ["Fecha", "Liga", "Partido", "Seleccion", "Contexto_XI", "Marcador_FT", "Corners_Real", "SOT_Real", "Detalle_Patas", "Estado_Final"]
 COLS_EQ = ["Equipo", "Liga_Perfil", "PJ", "GF", "GC", "xG", "SOT", "Desviados", "Bloqueados", "Corners", "Amarillas", "Vallas_Inv", "Ultima_Act"]
+COLS_PRF = ["Equipo", "Muestras", "GF_Real", "GC_Real", "SOT_Real", "Rem_Real", "Cor_Real", "Banda_Real", "Perfil_Conducta", "Jugadores_Clave", "Ultima_Act"]
 ARCHIVO_BP = "BASE_PROPIA.csv"
 ARCHIVO_EQ = "EQUIPOS_MANUAL.csv"
+ARCHIVO_PRF = "PERFILES_IA.csv"
 
 LOGO_TRILOBO_SVG = """
 <svg viewBox="0 0 140 124" style="width:82px; height:74px; flex-shrink:0;">
@@ -191,7 +193,7 @@ def cargar_base_local():
             pass
     df_sem = pd.read_csv(io.StringIO(SEMILLA_HOY))
     df_sem[COLS_BP].to_csv(ARCHIVO_BP, index=False)
-    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V9.8")
+    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V9.9")
     return df_sem[COLS_BP]
 
 def guardar_base_local(df):
@@ -233,6 +235,32 @@ def registrar_equipo_manual(fila_dict):
     with open(ARCHIVO_EQ, "w", encoding="utf-8") as f:
         f.write(csv_txt)
     _gh_api(ARCHIVO_EQ, "PUT", csv_txt, f"Save stats {fila_dict['Equipo']}")
+
+def cargar_perfiles_ia():
+    df_gh = _gh_api(ARCHIVO_PRF, "GET")
+    if df_gh is not None and not df_gh.empty:
+        for c in COLS_PRF:
+            if c not in df_gh.columns:
+                df_gh[c] = "-"
+        df_gh[COLS_PRF].to_csv(ARCHIVO_PRF, index=False)
+        return df_gh[COLS_PRF]
+    if os.path.exists(ARCHIVO_PRF):
+        try:
+            return pd.read_csv(ARCHIVO_PRF)[COLS_PRF]
+        except Exception:
+            pass
+    df_v = pd.DataFrame(columns=COLS_PRF)
+    df_v.to_csv(ARCHIVO_PRF, index=False)
+    return df_v
+
+def guardar_perfiles_ia(df_p):
+    try:
+        csv_txt = df_p[COLS_PRF].to_csv(index=False)
+        with open(ARCHIVO_PRF, "w", encoding="utf-8") as f:
+            f.write(csv_txt)
+        _gh_api(ARCHIVO_PRF, "PUT", csv_txt, "Update PERFILES_IA")
+    except Exception:
+        pass
 st.set_page_config(page_title="LEVIATAN AI 2027", page_icon="🐺", layout="centered")
 
 st.markdown("""
@@ -286,6 +314,8 @@ if "base_propia" not in st.session_state or len(st.session_state.base_propia) < 
     st.session_state.base_propia = cargar_base_local()
 if "equipos_manual" not in st.session_state:
     st.session_state.equipos_manual = cargar_equipos_manuales()
+if "perfiles_ia" not in st.session_state:
+    st.session_state.perfiles_ia = cargar_perfiles_ia()
 if "pizarra_viva" not in st.session_state:
     st.session_state.pizarra_viva = []
 if "pizarra_fecha" not in st.session_state or st.session_state.pizarra_fecha != _hoy_arg():
@@ -300,6 +330,17 @@ def buscar_equipo_guardado(nombre):
         return None
     q = _limpiar_local(nombre)
     for _, row in df_e.iterrows():
+        el = _limpiar_local(row["Equipo"])
+        if q == el or (len(q) >= 4 and (q in el or el in q)):
+            return row.to_dict()
+    return None
+
+def obtener_perfil_evolutivo(nombre):
+    df_p = st.session_state.perfiles_ia
+    if df_p.empty or not nombre:
+        return None
+    q = _limpiar_local(nombre)
+    for _, row in df_p.iterrows():
         el = _limpiar_local(row["Equipo"])
         if q == el or (len(q) >= 4 and (q in el or el in q)):
             return row.to_dict()
@@ -357,14 +398,15 @@ def responder_chat_leviatan(pregunta, df_bp, df_eq, tot_db):
     cart_txt = "\n".join(cart_list) if cart_list else "Sin partidos abiertos en ESPN ahora"
     web_txt = _buscar_web_rss(pregunta)
     ult_part = df_bp.head(15).to_string(index=False) if not df_bp.empty else "Sin registros"
+    prf_txt = st.session_state.perfiles_ia.head(20).to_string(index=False) if not st.session_state.perfiles_ia.empty else "Aun construyendo perfiles"
     hora_ar = (datetime.datetime.utcnow() - datetime.timedelta(hours=3)).strftime("%d/%m/%Y %H:%M hs ARG")
 
     sys_prompt = (
         f"Sos LEVIATAN AI 2027, el motor analitico estricto de Pedro. Hora: {hora_ar}. "
         f"REGLA DE ORO: NUNCA inventes estadisticas, jugadores ni porcentajes si no estan en el contexto. "
-        f"Si el usuario pregunta por un partido que no tiene datos verificados en el motor ni en ESPN, responde 'DESCARTE TOTAL: Sin datos verificables, no se juega'. "
         f"Solo recomienda picks >= 80% priorizando SOT y Corners.\n\n"
         f"ULTIMO ESCANEO REAL DEL MOTOR:\n{scan_ctx}\n\n"
+        f"PERFILES EVOLUTIVOS APRENDIDOS POR EQUIPO Y JUGADORES CLAVE:\n{prf_txt}\n\n"
         f"CARTELERA DE HOY EN ESPN (hora ARG):\n{cart_txt}\n\n"
         f"NOTICIAS WEB RECIENTES:\n{web_txt}\n\n"
         f"HISTORIAL PROPIO AUDITADO ({v_tot}V / {r_tot}R · {acc}):\n{ult_part}"
@@ -421,7 +463,7 @@ def responder_chat_leviatan(pregunta, df_bp, df_eq, tot_db):
         if cart_list:
             return "🐺 **Cartelera Activa Hoy (Hora ARG):**\n" + "\n".join([f"• {x}" for x in cart_list[:12]])
     nota_g = f"\n*(Aviso IA: {err_ia})*" if err_ia else ""
-    return f"🐺 **Estado Actual LEVIATÁN AI 2027:**\n• **Efectividad auditada:** {v_tot} VERDES / {r_tot} ROJOS (**{acc}**)\n• **Base CSV histórica:** {tot_db:,} partidos\n• **Equipos propios guardados en nube:** {len(df_eq)} equipos{nota_g}"
+    return f"🐺 **Estado Actual LEVIATÁN AI 2027:**\n• **Efectividad auditada:** {v_tot} VERDES / {r_tot} ROJOS (**{acc}**)\n• **Perfiles evolutivos aprendidos:** {len(st.session_state.perfiles_ia)} equipos\n• **Base CSV histórica:** {tot_db:,} partidos{nota_g}"
 
 def calcular_aprendizaje_ia(df_bp):
     w = {
@@ -458,8 +500,13 @@ def calcular_aprendizaje_ia(df_bp):
 def calcular_jugadores_detallados(local, visita, xi_data, lam_l, lam_v, sf_l, sf_v):
     xi_l = xi_data.get("xi_l", [])
     xi_v = xi_data.get("xi_v", [])
+    prf_l = obtener_perfil_evolutivo(local)
+    prf_v = obtener_perfil_evolutivo(visita)
+    jug_real_l = _limpiar_local(prf_l["Jugadores_Clave"]) if prf_l and str(prf_l.get("Jugadores_Clave", "-")) != "-" else ""
+    jug_real_v = _limpiar_local(prf_v["Jugadores_Clave"]) if prf_v and str(prf_v.get("Jugadores_Clave", "-")) != "-" else ""
+
     candidatos = []
-    for eq, xi, lam, sf in [(local, xi_l, lam_l, sf_l), (visita, xi_v, lam_v, sf_v)]:
+    for eq, xi, lam, sf, jreal in [(local, xi_l, lam_l, sf_l, jug_real_l), (visita, xi_v, lam_v, sf_v, jug_real_v)]:
         if xi:
             ofensivos = [x for x in xi if len(x) >= 3 and x[2] in ["F", "FW", "ST", "M", "MF"]]
             if len(ofensivos) < 2:
@@ -468,15 +515,34 @@ def calcular_jugadores_detallados(local, visita, xi_data, lam_l, lam_v, sf_l, sf
             for idx_p, item in enumerate(ofensivos[:4]):
                 num, nom = item[0], item[1]
                 w_p = pesos_pos[idx_p] if idx_p < len(pesos_pos) else 0.20
+                tag_ia = ""
+                if jreal and len(_limpiar_local(nom)) >= 4 and _limpiar_local(nom).split()[-1] in jreal:
+                    w_p = min(0.45, w_p + 0.08)
+                    tag_ia = " · 🔥 Clave IA"
                 lam_sot_j = max(0.35, sf * w_p * 1.15)
                 lam_gol_j = max(0.12, lam * w_p * 1.25)
                 p_1sot = min(92.0, round((1.0 - math.exp(-lam_sot_j)) * 100.0, 1))
                 p_2sot = min(74.0, round((1.0 - math.exp(-lam_sot_j) * (1.0 + lam_sot_j)) * 100.0, 1))
                 p_1gol = min(72.0, round((1.0 - math.exp(-lam_gol_j)) * 100.0, 1))
                 p_2gol = min(38.0, round((1.0 - math.exp(-lam_gol_j) * (1.0 + lam_gol_j)) * 100.0, 1))
-                candidatos.append((p_1sot, p_2sot, p_1gol, p_2gol, f"#{num} {nom} ({eq}) · Peso {int(w_p*100)}%"))
+                candidatos.append((p_1sot, p_2sot, p_1gol, p_2gol, f"#{num} {nom} ({eq}) · Peso {int(w_p*100)}%{tag_ia}"))
     candidatos.sort(reverse=True)
     if candidatos:
+        return candidatos[:3]
+    for eq, prf, lam, sf in [(local, prf_l, lam_l, sf_l), (visita, prf_v, lam_v, sf_v)]:
+        if prf and str(prf.get("Jugadores_Clave", "-")) != "-":
+            j0 = str(prf["Jugadores_Clave"]).split("|")[0].strip()
+            ls = max(1.1, sf * 0.38)
+            lg = max(0.45, lam * 0.40)
+            candidatos.append((
+                round((1.0 - math.exp(-ls)) * 100.0, 1),
+                round((1.0 - math.exp(-ls) * (1.0 + ls)) * 100.0, 1),
+                round((1.0 - math.exp(-lg)) * 100.0, 1),
+                round((1.0 - math.exp(-lg) * (1.0 + lg)) * 100.0, 1),
+                f"{j0} ({eq}) — Memoria Real IA"
+            ))
+    if candidatos:
+        candidatos.sort(reverse=True)
         return candidatos[:3]
     top_eq = local if (lam_l + sf_l*0.2) >= (lam_v + sf_v*0.2) else visita
     ls = max(1.1, max(sf_l, sf_v) * 0.34)
@@ -583,6 +649,9 @@ def _signo_freno(proy, umbral, riesgo_baja=False, es_under=False):
 def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_interliga=False, h2h_info=(None, 0), pen_man=(1.0, 1.0, 1.0, 1.0), df_ref=None):
     p = PERFILES[perf]
     w = calcular_aprendizaje_ia(df_bp)
+    prf_l = obtener_perfil_evolutivo(local)
+    prf_v = obtener_perfil_evolutivo(visita)
+
     gf_l, _, nl = winsorizar_y_tendencia(sl["gf"], p["g"]*0.55)
     gc_l, _, _ = winsorizar_y_tendencia(sl["gc"], p["g"]*0.45)
     gf_v, _, nv = winsorizar_y_tendencia(sv["gf"], p["g"]*0.45)
@@ -811,12 +880,17 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
     verdes_top = [t for t in tarjetas if t[5] == "APROBADA"][:2]
     flojos_str = " | ".join(w["alerta_flojos"]) if w["alerta_flojos"] else "Sin desviaciones criticas"
     diablo_str = " · ".join(diablo_alertas) if diablo_alertas else "Sin trampas de mercado detectadas"
+
+    cond_l = f"{prf_l['Perfil_Conducta']} ({prf_l['Muestras']}j)" if prf_l else "Aprendiendo en vivo"
+    cond_v = f"{prf_v['Perfil_Conducta']} ({prf_v['Muestras']}j)" if prf_v else "Aprendiendo en vivo"
+
     narrativa = [
-        f"1. ADN TACTICO: {adn_tag} · Piso remates: {adn_l.get('piso_rem',21)}/{adn_v.get('piso_rem',21)} · Ataque 1T: {adn_l.get('pct_1t',45):.0f}%/{adn_v.get('pct_1t',45):.0f}%.",
-        f"2. ARBITRO Y DISCIPLINA: {arb_label} · Proy tarjetas: {tar_tot:.1f} {sg_t} · Muestra {nl}/{nv}j.",
-        f"3. ABOGADO DEL DIABLO: {diablo_str}.",
-        f"4. MEMORIA IA ({len(df_bp)}j PROPIOS): {flojos_str}.",
-        f"5. LECTURA TOP ({len(verdes_top)} APROBADAS): {'🟢 ' + ' + '.join([f'{x[2]} ({x[3]:.0f}%)' for x in verdes_top]) if verdes_top else '🟡 Estudio/Aprendizaje (No va a Telegram ni cuenta en KPI)'}"
+        f"1. CONDUCTA EVOLUTIVA IA: {local}: {cond_l} · {visita}: {cond_v}.",
+        f"2. ADN TACTICO: {adn_tag} · Piso remates: {adn_l.get('piso_rem',21)}/{adn_v.get('piso_rem',21)} · Ataque 1T: {adn_l.get('pct_1t',45):.0f}%/{adn_v.get('pct_1t',45):.0f}%.",
+        f"3. ARBITRO Y DISCIPLINA: {arb_label} · Proy tarjetas: {tar_tot:.1f} {sg_t} · Muestra {nl}/{nv}j.",
+        f"4. ABOGADO DEL DIABLO: {diablo_str}.",
+        f"5. MEMORIA IA ({len(df_bp)}j PROPIOS): {flojos_str}.",
+        f"6. LECTURA TOP ({len(verdes_top)} APROBADAS): {'🟢 ' + ' + '.join([f'{x[2]} ({x[3]:.0f}%)' for x in verdes_top]) if verdes_top else '🟡 Estudio/Aprendizaje (No va a Telegram ni cuenta en KPI)'}"
     ]
     return {
         "regimen": regimen, "gc_l": gc_l_adj, "gc_v": gc_v_adj, "gk_l": gk_l, "gk_v": gk_v,
@@ -825,6 +899,73 @@ def analizar_partido(local, visita, sl, sv, perf, df_bp, xi_data, bt_global, es_
         "arb_label": arb_label, "rem_tot": rem_tot, "vol_rem": vol_rem,
         "sot_tot": sot_tot, "cor_tot": cor_tot, "vol_cor": vol_cor, "techo_rem": techo_rem
     }
+def _actualizar_perfil_evolutivo(equipo, gf_r, gc_r, sot_r, rem_r, cor_r, jugadores_nuevos):
+    if not equipo or len(str(equipo).strip()) < 3:
+        return
+    df_p = st.session_state.perfiles_ia
+    eq_clean = str(equipo).strip()
+    eq_l = _limpiar_local(eq_clean)
+    hoy_s = _hoy_arg()
+    idx_ex = None
+    if not df_p.empty:
+        for i, r in df_p.iterrows():
+            el = _limpiar_local(r["Equipo"])
+            if eq_l == el or (len(eq_l) >= 4 and (eq_l in el or el in eq_l)):
+                idx_ex = i
+                break
+
+    if idx_ex is not None:
+        r_old = df_p.loc[idx_ex]
+        m_old = int(r_old.get("Muestras", 1) or 1)
+        m_new = m_old + 1
+        gf_m = round((float(r_old.get("GF_Real", gf_r)) * m_old + gf_r) / m_new, 2)
+        gc_m = round((float(r_old.get("GC_Real", gc_r)) * m_old + gc_r) / m_new, 2)
+        sot_m = round((float(r_old.get("SOT_Real", sot_r)) * m_old + sot_r) / m_new, 1) if sot_r > 0 else float(r_old.get("SOT_Real", 0))
+        rem_m = round((float(r_old.get("Rem_Real", rem_r)) * m_old + rem_r) / m_new, 1) if rem_r > 0 else float(r_old.get("Rem_Real", 0))
+        cor_m = round((float(r_old.get("Cor_Real", cor_r)) * m_old + cor_r) / m_new, 1) if cor_r > 0 else float(r_old.get("Cor_Real", 0))
+        jug_prev = str(r_old.get("Jugadores_Clave", "-"))
+        lista_j = [x.strip() for x in jug_prev.split("|") if x.strip() and x.strip() != "-"]
+        for jn in jugadores_nuevos:
+            if jn and jn not in lista_j:
+                lista_j.insert(0, jn)
+        jug_final = " | ".join(lista_j[:4]) if lista_j else "-"
+    else:
+        m_new = 1
+        gf_m, gc_m = round(float(gf_r), 2), round(float(gc_r), 2)
+        sot_m = round(float(sot_r), 1)
+        rem_m = round(float(rem_r), 1)
+        cor_m = round(float(cor_r), 1)
+        jug_final = " | ".join(jugadores_nuevos[:4]) if jugadores_nuevos else "-"
+
+    banda_m = round((cor_m / max(1.0, rem_m)) * 10.0, 1) if rem_m > 0 else 0.0
+    tags_c = []
+    if rem_m >= 14.0 or sot_m >= 5.0:
+        tags_c.append("Aplanadora")
+    elif rem_m > 0 and rem_m <= 9.5:
+        tags_c.append("Bajo Volumen")
+    if gf_m >= 1.7:
+        tags_c.append("Goleador")
+    elif gc_m <= 0.9:
+        tags_c.append("Solido Defensivo")
+    if banda_m >= 4.6:
+        tags_c.append("Banda Alta")
+    elif banda_m > 0 and banda_m <= 3.8:
+        tags_c.append("Ataque Central")
+    conducta_str = " · ".join(tags_c) if tags_c else "Equilibrado"
+
+    fila_n = {
+        "Equipo": eq_clean, "Muestras": m_new, "GF_Real": gf_m, "GC_Real": gc_m,
+        "SOT_Real": sot_m, "Rem_Real": rem_m, "Cor_Real": cor_m, "Banda_Real": banda_m,
+        "Perfil_Conducta": conducta_str, "Jugadores_Clave": jug_final, "Ultima_Act": hoy_s
+    }
+    if idx_ex is not None:
+        for k, v in fila_n.items():
+            df_p.at[idx_ex, k] = v
+    else:
+        df_p = pd.concat([pd.DataFrame([fila_n])[COLS_PRF], df_p], ignore_index=True)
+    st.session_state.perfiles_ia = df_p
+    guardar_perfiles_ia(df_p)
+
 def _evaluar_tarjetas_contra_real(tarjetas_str, gh, ga, cor_tot, sot_tot, rem_tot, tar_tot):
     if not tarjetas_str or str(tarjetas_str) in ["-", "nan", "None"]:
         return []
@@ -895,30 +1036,37 @@ def _buscar_resultado_api_football(fecha_str, loc_q, vis_q):
             st_s = fx.get("fixture", {}).get("status", {}).get("short", "")
             if st_s not in ["FT", "AET", "PEN"]:
                 continue
-            eh = _limpiar_local(fx.get("teams", {}).get("home", {}).get("name", ""))
-            ea = _limpiar_local(fx.get("teams", {}).get("away", {}).get("name", ""))
+            eh_raw = fx.get("teams", {}).get("home", {}).get("name", "")
+            ea_raw = fx.get("teams", {}).get("away", {}).get("name", "")
+            eh = _limpiar_local(eh_raw)
+            ea = _limpiar_local(ea_raw)
             if (loc_q in eh or eh in loc_q) and (vis_q in ea or ea in vis_q):
                 gh = int(fx.get("goals", {}).get("home") or 0)
                 ga = int(fx.get("goals", {}).get("away") or 0)
                 fix_id = fx.get("fixture", {}).get("id")
-                cor_tot, sot_tot, rem_tot, tar_tot, pos_txt = 0, 0, 0, 0, "-"
+                cor_h, cor_a, sot_h, sot_a, rem_h, rem_a, tar_tot, pos_txt = 0, 0, 0, 0, 0, 0, 0, "-"
+                jug_h, jug_a = [], []
                 try:
                     rq2 = urllib.request.Request(f"{base_u}/fixtures/statistics?fixture={fix_id}", headers=hdrs)
                     with urllib.request.urlopen(rq2, timeout=6) as r2:
                         sd = json.loads(r2.read().decode("utf-8"))
                     pos_l = []
-                    for tm in sd.get("response", []):
+                    for idx_t, tm in enumerate(sd.get("response", [])):
+                        es_h = (idx_t == 0)
                         for st_i in tm.get("statistics", []):
                             tp = st_i.get("type", "")
                             vl = st_i.get("value")
                             if vl is None:
                                 continue
                             if tp == "Corner Kicks":
-                                cor_tot += int(float(vl))
+                                if es_h: cor_h = int(float(vl))
+                                else: cor_a = int(float(vl))
                             elif tp == "Shots on Goal":
-                                sot_tot += int(float(vl))
+                                if es_h: sot_h = int(float(vl))
+                                else: sot_a = int(float(vl))
                             elif tp == "Total Shots":
-                                rem_tot += int(float(vl))
+                                if es_h: rem_h = int(float(vl))
+                                else: rem_a = int(float(vl))
                             elif tp in ["Yellow Cards", "Red Cards"]:
                                 tar_tot += int(float(vl))
                             elif tp == "Ball Possession":
@@ -927,7 +1075,21 @@ def _buscar_resultado_api_football(fecha_str, loc_q, vis_q):
                         pos_txt = f"{pos_l[0]} vs {pos_l[1]}"
                 except Exception:
                     pass
-                return (gh, ga, cor_tot, sot_tot, rem_tot, tar_tot, pos_txt)
+                try:
+                    rq3 = urllib.request.Request(f"{base_u}/fixtures/events?fixture={fix_id}&type=Goal", headers=hdrs)
+                    with urllib.request.urlopen(rq3, timeout=5) as r3:
+                        evd = json.loads(r3.read().decode("utf-8"))
+                    for evg in evd.get("response", []):
+                        p_nom = evg.get("player", {}).get("name", "")
+                        t_nom = _limpiar_local(evg.get("team", {}).get("name", ""))
+                        if p_nom:
+                            if loc_q in t_nom or t_nom in loc_q:
+                                jug_h.append(p_nom)
+                            else:
+                                jug_a.append(p_nom)
+                except Exception:
+                    pass
+                return (gh, ga, cor_h+cor_a, sot_h+sot_a, rem_h+rem_a, tar_tot, pos_txt, (sot_h, rem_h, cor_h, jug_h), (sot_a, rem_a, cor_a, jug_a))
     except Exception:
         pass
     return None
@@ -1029,47 +1191,65 @@ def auto_auditar_pendientes():
             continue
     hubo_cambios = False
     for idx, row in pend.iterrows():
-        part_l = _limpiar_local(str(row["Partido"]))
-        partes = part_l.split(" vs ")
-        if len(partes) != 2:
+        part_orig = str(row["Partido"])
+        partes_orig = part_orig.split(" vs ")
+        if len(partes_orig) != 2:
             continue
-        loc_q, vis_q = partes[0].strip(), partes[1].strip()
+        loc_orig, vis_orig = partes_orig[0].strip(), partes_orig[1].strip()
+        loc_q, vis_q = _limpiar_local(loc_orig), _limpiar_local(vis_orig)
         datos_reales = None
         for slug, ev_id, eh, ea, gh, ga in eventos_fin:
             if (loc_q in eh or eh in loc_q) and (vis_q in ea or ea in vis_q):
-                cor_tot, sot_tot, rem_tot, tar_tot, pos_txt = 0, 0, 0, 0, "-"
+                cor_h, cor_a, sot_h, sot_a, rem_h, rem_a, tar_tot, pos_txt = 0, 0, 0, 0, 0, 0, 0, "-"
+                jug_h, jug_a = [], []
                 try:
                     us = f"{host}/apis/site/v2/sports/soccer/{slug}/summary?event={ev_id}"
                     rs = urllib.request.Request(us, headers={"User-Agent": "Mozilla/5.0"})
                     with urllib.request.urlopen(rs, timeout=3) as r2:
                         sd = json.loads(r2.read().decode("utf-8"))
                     pos_list = []
-                    for tm in sd.get("boxscore", {}).get("teams", []):
+                    for idx_t, tm in enumerate(sd.get("boxscore", {}).get("teams", [])):
+                        es_h = (idx_t == 0)
                         for st_i in tm.get("statistics", []):
                             nm_s = st_i.get("name", "")
                             vl_s = str(st_i.get("displayValue", "0"))
                             if nm_s == "wonCorners":
-                                cor_tot += int(float(vl_s))
+                                if es_h: cor_h = int(float(vl_s))
+                                else: cor_a = int(float(vl_s))
                             elif nm_s == "shotsOnTarget":
-                                sot_tot += int(float(vl_s))
+                                if es_h: sot_h = int(float(vl_s))
+                                else: sot_a = int(float(vl_s))
                             elif nm_s == "totalShots":
-                                rem_tot += int(float(vl_s))
+                                if es_h: rem_h = int(float(vl_s))
+                                else: rem_a = int(float(vl_s))
                             elif nm_s in ["yellowCards", "redCards"]:
                                 tar_tot += int(float(vl_s))
                             elif nm_s == "possessionPct":
                                 pos_list.append(vl_s + "%")
                     if len(pos_list) == 2:
                         pos_txt = f"{pos_list[0]} vs {pos_list[1]}"
+                    for idx_r, r_tm in enumerate(sd.get("rosters", [])):
+                        es_h = (idx_r == 0)
+                        for ath in r_tm.get("roster", []):
+                            st_ath = ath.get("stats", [])
+                            if any(s.get("name") == "totalGoals" and float(s.get("value", 0)) > 0 for s in st_ath):
+                                p_nm = ath.get("athlete", {}).get("displayName", "")
+                                if p_nm:
+                                    if es_h: jug_h.append(p_nm)
+                                    else: jug_a.append(p_nm)
                 except Exception:
                     pass
-                datos_reales = (gh, ga, cor_tot, sot_tot, rem_tot, tar_tot, pos_txt)
+                datos_reales = (gh, ga, cor_h+cor_a, sot_h+sot_a, rem_h+rem_a, tar_tot, pos_txt, (sot_h, rem_h, cor_h, jug_h), (sot_a, rem_a, cor_a, jug_a))
                 break
 
         if datos_reales is None:
             datos_reales = _buscar_resultado_api_football(str(row["Fecha"]), loc_q, vis_q)
 
         if datos_reales is not None:
-            gh, ga, cor_tot, sot_tot, rem_tot, tar_tot, pos_txt = datos_reales
+            gh, ga, cor_tot, sot_tot, rem_tot, tar_tot, pos_txt, perf_h, perf_a = datos_reales
+            _actualizar_perfil_evolutivo(loc_orig, gh, ga, perf_h[0], perf_h[1], perf_h[2], perf_h[3])
+            _actualizar_perfil_evolutivo(vis_orig, ga, gh, perf_a[0], perf_a[1], perf_a[2], perf_a[3])
+
             st.session_state.base_propia.at[idx, "Marcador_FT"] = f"{gh}-{ga}"
             st.session_state.base_propia.at[idx, "Corners_Real"] = str(cor_tot) if cor_tot > 0 else "-"
             st.session_state.base_propia.at[idx, "SOT_Real"] = str(sot_tot) if sot_tot > 0 else "-"
@@ -1132,7 +1312,6 @@ def auto_auditar_pendientes():
             hubo_cambios = True
     if hubo_cambios:
         guardar_base_local(st.session_state.base_propia)
-
 db_ligas = cargar_todas_las_ligas()
 tot_partidos_db = sum(len(v["df"]) for v in db_ligas.values())
 bt_global = ejecutar_backtesting_global(db_ligas)
@@ -1146,14 +1325,14 @@ acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 gh_ok = bool(str(st.secrets.get("GITHUB_TOKEN", "")).strip())
 af_ok = bool(str(st.secrets.get("API_FOOTBALL_KEY", "")).strip())
 
-st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V9.8 {"☁️ CLOUD" if gh_ok else ""} {"🌍 API-FB" if af_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Aprendizaje Multi-Color + Auditoria Mundial · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V9.9 {"☁️ CLOUD" if gh_ok else ""} {"🌍 API-FB" if af_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Perfiles Evolutivos IA + Jugadores Reales · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
 
 st.markdown(f"""
 <div class="kpi-grid">
   <div class="kpi-box"><div class="kpi-lbl">ANALIZADOS</div><div class="kpi-val">{n_analizados}</div><div class="kpi-sub">+{n_aprend} de estudio IA</div></div>
   <div class="kpi-box"><div class="kpi-lbl">ACIERTOS ({acc_txt})</div><div class="kpi-val" style="color:#10B981 !important;">{n_verdes} <span style="font-size:13px;color:#94A3B8;">/ {n_auditados}</span></div><div class="kpi-sub">Solo picks oficiales</div></div>
   <div class="kpi-box"><div class="kpi-lbl">ERRORES</div><div class="kpi-val" style="color:#EF4444 !important;">{n_rojos}</div><div class="kpi-sub">Desviaciones oficiales</div></div>
-  <div class="kpi-box"><div class="kpi-lbl">EQUIPOS PROPIOS</div><div class="kpi-val" style="color:#4ADE80 !important;">{len(st.session_state.equipos_manual)}</div><div class="kpi-sub">Base Manual + {tot_partidos_db:,} CSV</div></div>
+  <div class="kpi-box"><div class="kpi-lbl">PERFILES IA</div><div class="kpi-val" style="color:#4ADE80 !important;">{len(st.session_state.perfiles_ia)}</div><div class="kpi-sub">{len(st.session_state.equipos_manual)} Manuales + {tot_partidos_db:,} CSV</div></div>
 </div>
 """, unsafe_allow_html=True)
 
@@ -1424,9 +1603,9 @@ with tabs[1]:
             st.markdown(f'<div class="{cls}"><div style="display:flex;justify-content:space-between;align-items:center;"><b>{tit}</b>{bdg}</div><div class="tit-pick">{sel} ({prob:.0f}%)</div><div class="det-txt">Justa: <b>{cj}</b> (Valor &gt;= <b>{cv}</b>) · {det}</div>{sug_html}</div>', unsafe_allow_html=True)
 
 with tabs[2]:
-    st.markdown('<div class="card-info"><b>🐺 ASISTENTE TACTICO LEVIATAN AI</b><div class="det-txt">Conectado al motor matematico real + Web en vivo + Base Permanente.</div></div>', unsafe_allow_html=True)
+    st.markdown('<div class="card-info"><b>🐺 ASISTENTE TACTICO LEVIATAN AI</b><div class="det-txt">Conectado al motor matematico real + Perfiles Evolutivos IA + Base Permanente.</div></div>', unsafe_allow_html=True)
     if "chat_hist" not in st.session_state:
-        st.session_state.chat_hist = [{"rol": "ia", "txt": "🐺 Hola Pedro. Tengo conectados el motor matematico real, la cartelera de hoy y tus 41,708 partidos CSV. ¿Que partido o equipo queres revisar?"}]
+        st.session_state.chat_hist = [{"rol": "ia", "txt": "🐺 Hola Pedro. Tengo conectados el motor matematico real, los perfiles evolutivos de cada equipo y tus 41,708 partidos CSV. ¿Que partido o equipo queres revisar?"}]
     for m_chat in st.session_state.chat_hist[-8:]:
         cls_c = "card-g" if m_chat["rol"] == "ia" else "card-info"
         st.markdown(f'<div class="{cls_c}"><div class="det-txt">{m_chat["txt"].replace(chr(10), "<br>")}</div></div>', unsafe_allow_html=True)
@@ -1448,19 +1627,25 @@ with tabs[3]:
             st.rerun()
     with c_t2:
         if st.button("📲 Probar Telegram", use_container_width=True):
-            if enviar_telegram("🐺 LEVIATAN AI 2027 · V9.8 Auditoria Mundial + Aprendizaje Multi-Color Activa ✅", silencioso=False):
+            if enviar_telegram("🐺 LEVIATAN AI 2027 · V9.9 Perfiles Evolutivos + Jugadores Reales Activo ✅", silencioso=False):
                 st.markdown('<div class="card-g"><b>✅ Mensaje enviado a Telegram.</b></div>', unsafe_allow_html=True)
 
-    st.markdown('<div class="det-txt" style="font-weight:800;margin-top:6px;">📋 HISTORIAL DE PRONOSTICOS (NUBE PERMANENTE)</div>', unsafe_allow_html=True)
+    st.markdown('<div class="det-txt" style="font-weight:800;margin-top:6px;">🧬 PERFILES EVOLUTIVOS IA (CONDUCTA + JUGADORES REALES)</div>', unsafe_allow_html=True)
+    if not st.session_state.perfiles_ia.empty:
+        st.dataframe(st.session_state.perfiles_ia, use_container_width=True, hide_index=True)
+    else:
+        st.caption("ℹ️ Se llena automaticamente cada vez que termina y se audita un partido.")
+
+    st.markdown('<div class="det-txt" style="font-weight:800;margin-top:8px;">📋 HISTORIAL DE PRONOSTICOS (NUBE PERMANENTE)</div>', unsafe_allow_html=True)
     if not st.session_state.base_propia.empty:
-        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v98")
+        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v99")
         if not ed.equals(st.session_state.base_propia):
             st.session_state.base_propia = ed
             guardar_base_local(ed)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:8px;">📚 EQUIPOS MANUALES GUARDADOS (BASE PROPIA)</div>', unsafe_allow_html=True)
     if not st.session_state.equipos_manual.empty:
-        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v98")
+        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v99")
         if not ed_eq.equals(st.session_state.equipos_manual):
             st.session_state.equipos_manual = ed_eq
             csv_eq = ed_eq.to_csv(index=False)
