@@ -118,8 +118,8 @@ def _limpiar_local(s):
     return " ".join(s.lower().strip().split())
 
 def _gh_api(ruta_archivo, metodo="GET", contenido_csv=None, msg="Sync LEVIATAN AI 2027"):
-    tk = str(st.secrets.get("GITHUB_TOKEN", "")).strip()
-    repo = str(st.secrets.get("GITHUB_REPO", "")).strip()
+    tk = "".join(str(st.secrets.get("GITHUB_TOKEN", "")).replace('"', '').replace("'", "").split())
+    repo = "".join(str(st.secrets.get("GITHUB_REPO", "")).replace('"', '').replace("'", "").split())
     if not tk or not repo or "tu_usuario" in repo:
         return None
     p = chr(46)
@@ -151,10 +151,10 @@ def _gh_api(ruta_archivo, metodo="GET", contenido_csv=None, msg="Sync LEVIATAN A
 
 def enviar_telegram(texto):
     try:
-        tk = str(st.secrets.get("TELEGRAM_TOKEN", "")).strip().replace('"', '').replace("'", "")
+        tk = "".join(str(st.secrets.get("TELEGRAM_TOKEN", "")).replace('"', '').replace("'", "").split())
         if tk.lower().startswith("bot"):
             tk = tk[3:]
-        cid = str(st.secrets.get("TELEGRAM_CHAT_ID", "")).strip().replace('"', '').replace("'", "")
+        cid = "".join(str(st.secrets.get("TELEGRAM_CHAT_ID", "")).replace('"', '').replace("'", "").split())
         if not tk or not cid:
             st.warning("⚠️ Faltan TELEGRAM_TOKEN o TELEGRAM_CHAT_ID en Secrets.")
             return False
@@ -189,7 +189,7 @@ def cargar_base_local():
             pass
     df_sem = pd.read_csv(io.StringIO(SEMILLA_HOY))
     df_sem[COLS_BP].to_csv(ARCHIVO_BP, index=False)
-    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V9.4")
+    _gh_api(ARCHIVO_BP, "PUT", df_sem[COLS_BP].to_csv(index=False), "Init BASE_PROPIA V9.6")
     return df_sem[COLS_BP]
 
 def guardar_base_local(df):
@@ -309,8 +309,8 @@ def autocompletar_stats_web(local, visita, perf):
         sot_v = round(max(2.0, gf_mv * 2.6 + 1.1), 1)
         return {
             "ok": True, "fuente": f"Web ESPN ({web_r['slug']})",
-            "l": {"PJ": pj_l, "GF": gf_ml, "GC": gc_ml, "xG": round(gf_ml * 0.92, 2), "SOT": sot_l, "Desviados": round(pw["r"]*0.22, 1), "Bloqueados": round(pw["r"]*0.11, 1), "Corners": round(pw["c"]*0.52, 1), "Amarillas": round(pw["t"]*0.48, 1), "Vallas_Inv": vi_l},
-            "v": {"PJ": pj_v, "GF": gf_mv, "GC": gc_mv, "xG": round(gf_mv * 0.92, 2), "SOT": sot_v, "Desviados": round(pw["r"]*0.20, 1), "Bloqueados": round(pw["r"]*0.10, 1), "Corners": round(pw["c"]*0.48, 1), "Amarillas": round(pw["t"]*0.52, 1), "Vallas_Inv": vi_v}
+            "l": {"PJ": pj_l, "GF": gf_ml, "GC": gc_ml, "xG": round(gf_ml * 0.92, 2), "SOT": sot_l, "Desviados": round(pw["r"]*0.22, 1), "Bloqueados": 0.0, "Corners": round(pw["c"]*0.52, 1), "Amarillas": round(pw["t"]*0.48, 1), "Vallas_Inv": vi_l},
+            "v": {"PJ": pj_v, "GF": gf_mv, "GC": gc_mv, "xG": round(gf_mv * 0.92, 2), "SOT": sot_v, "Desviados": round(pw["r"]*0.20, 1), "Bloqueados": 0.0, "Corners": round(pw["c"]*0.48, 1), "Amarillas": round(pw["t"]*0.52, 1), "Vallas_Inv": vi_v}
         }
     return {"ok": False}
 
@@ -359,7 +359,7 @@ def responder_chat_leviatan(pregunta, df_bp, df_eq, tot_db):
         f"HISTORIAL PROPIO AUDITADO ({v_tot}V / {r_tot}R · {acc}):\n{ult_part}"
     )
 
-    groq_key = str(st.secrets.get("GROQ_API_KEY", "")).strip().replace('"', '').replace("'", "")
+    groq_key = "".join(str(st.secrets.get("GROQ_API_KEY", "")).replace('"', '').replace("'", "").split())
     err_ia = ""
     if groq_key:
         p = chr(46)
@@ -392,7 +392,7 @@ def responder_chat_leviatan(pregunta, df_bp, df_eq, tot_db):
                 err_ia = f"Groq: {str(ex)[:40]}"
                 continue
 
-    gem_key = str(st.secrets.get("GEMINI_API_KEY", "")).strip().replace('"', '').replace("'", "")
+    gem_key = "".join(str(st.secrets.get("GEMINI_API_KEY", "")).replace('"', '').replace("'", "").split())
     if gem_key:
         for mod_nom in ["gemini-2.5-flash", "gemini-2.5-flash-lite"]:
             try:
@@ -995,7 +995,7 @@ n_auditados = n_verdes + n_rojos
 acc_txt = f"{(n_verdes / n_auditados)*100:.0f}%" if n_auditados > 0 else "—"
 gh_ok = bool(str(st.secrets.get("GITHUB_TOKEN", "")).strip())
 
-st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V9.4 {"☁️ CLOUD DB" if gh_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Freno (+/=/-) + Auto-Web + Pizarra · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
+st.markdown(f'<div class="dash-hdr">{LOGO_TRILOBO_SVG}<div style="flex:1;"><div style="font-size:10px;color:#4ADE80;font-weight:800;letter-spacing:0.8px;">CENTRO DE OPERACIONES · V9.6 {"☁️ CLOUD DB" if gh_ok else ""}</div><div style="font-size:19px;font-weight:900;color:#F8FAFC;line-height:1.1;">LEVIATAN AI 2027</div><div style="font-size:11px;color:#94A3B8;margin-top:2px;">Freno (+/=/-) + Auto-Bloqueados + Pizarra · {tot_partidos_db:,} DB</div></div></div>', unsafe_allow_html=True)
 
 st.markdown(f"""
 <div class="kpi-grid">
@@ -1192,7 +1192,7 @@ with tabs[1]:
             st.markdown(f'<div class="card-g"><b>✅ Datos reales cargados desde {auto_d["fuente"]}.</b></div>', unsafe_allow_html=True)
         else:
             st.session_state.pop("auto_man", None)
-            st.markdown('<div class="card-y"><b>⚠️ Sin datos abiertos en ESPN para estos equipos; cargalos abajo y quedan guardados en tu nube.</b></div>', unsafe_allow_html=True)
+            st.markdown('<div class="card-y"><b>⚠️ Sin datos abiertos en ESPN para estos equipos; cargalos abajo (deja Bloqueados en 0.0 y LEVIATAN los calcula solo).</b></div>', unsafe_allow_html=True)
 
     mem_l = st.session_state.auto_man["l"] if "auto_man" in st.session_state else buscar_equipo_guardado(m_l)
     mem_v = st.session_state.auto_man["v"] if "auto_man" in st.session_state else buscar_equipo_guardado(m_v)
@@ -1217,7 +1217,7 @@ with tabs[1]:
     xgl, xgv = fila_betano("xGoles", float(mem_l["xG"]) if mem_l else 0.85, float(mem_v["xG"]) if mem_v else 1.72, 0.0, 5.0, 0.05, "xg")
     sotl, sotv = fila_betano("Tiros al Arco", float(mem_l["SOT"]) if mem_l else 3.0, float(mem_v["SOT"]) if mem_v else 4.2, 0.0, 15.0, 0.1, "sot")
     desvl, desvv = fila_betano("Desviados", float(mem_l["Desviados"]) if mem_l else 3.9, float(mem_v["Desviados"]) if mem_v else 5.0, 0.0, 15.0, 0.1, "desv")
-    bloql, bloqv = fila_betano("Bloqueados", float(mem_l["Bloqueados"]) if mem_l else 2.0, float(mem_v["Bloqueados"]) if mem_v else 3.1, 0.0, 15.0, 0.1, "bloq")
+    bloql, bloqv = fila_betano("Bloqueados (0=Auto)", float(mem_l["Bloqueados"]) if mem_l else 0.0, float(mem_v["Bloqueados"]) if mem_v else 0.0, 0.0, 15.0, 0.1, "bloq")
     corl, corv = fila_betano("Corners", float(mem_l["Corners"]) if mem_l else 3.5, float(mem_v["Corners"]) if mem_v else 4.1, 0.0, 15.0, 0.1, "cor")
     tarl, tarv = fila_betano("Amarillas", float(mem_l["Amarillas"]) if mem_l else 2.2, float(mem_v["Amarillas"]) if mem_v else 1.0, 0.0, 10.0, 0.1, "tar")
     vil, viv = fila_betano("Vallas Inv.", int(mem_l["Vallas_Inv"]) if mem_l else 1, int(mem_v["Vallas_Inv"]) if mem_v else 3, 0, 30, 1, "vi")
@@ -1229,8 +1229,10 @@ with tabs[1]:
     if st.button("⚡ CALCULAR Y GUARDAR EN NUBE", use_container_width=True):
         st.session_state.pop("auto_man", None)
         hoy_s = datetime.datetime.now().strftime("%Y-%m-%d")
-        registrar_equipo_manual({"Equipo": m_l, "Liga_Perfil": m_p, "PJ": pj_l, "GF": gfl, "GC": gcl, "xG": xgl, "SOT": sotl, "Desviados": desvl, "Bloqueados": bloql, "Corners": corl, "Amarillas": tarl, "Vallas_Inv": vil, "Ultima_Act": hoy_s})
-        registrar_equipo_manual({"Equipo": m_v, "Liga_Perfil": m_p, "PJ": pj_v, "GF": gfv, "GC": gcv, "xG": xgv, "SOT": sotv, "Desviados": desvv, "Bloqueados": bloqv, "Corners": corv, "Amarillas": tarv, "Vallas_Inv": viv, "Ultima_Act": hoy_s})
+        bloq_l_ef = bloql if bloql > 0 else round((sotl + desvl) * 0.28, 1)
+        bloq_v_ef = bloqv if bloqv > 0 else round((sotv + desvv) * 0.28, 1)
+        registrar_equipo_manual({"Equipo": m_l, "Liga_Perfil": m_p, "PJ": pj_l, "GF": gfl, "GC": gcl, "xG": xgl, "SOT": sotl, "Desviados": desvl, "Bloqueados": bloq_l_ef, "Corners": corl, "Amarillas": tarl, "Vallas_Inv": vil, "Ultima_Act": hoy_s})
+        registrar_equipo_manual({"Equipo": m_v, "Liga_Perfil": m_p, "PJ": pj_v, "GF": gfv, "GC": gcv, "xG": xgv, "SOT": sotv, "Desviados": desvv, "Bloqueados": bloq_v_ef, "Corners": corv, "Amarillas": tarv, "Vallas_Inv": viv, "Ultima_Act": hoy_s})
 
         f_l = 0.85 if pico_l else 1.0
         f_v = 0.85 if pico_v else 1.0
@@ -1239,8 +1241,8 @@ with tabs[1]:
         gc_ef_l = gcl * max(0.80, 1.0 - (vil / max(1, pj_l)) * 0.25)
         gc_ef_v = gcv * max(0.80, 1.0 - (viv / max(1, pj_v)) * 0.25)
         cor_part = (corl * f_l) + (corv * f_v)
-        rem_l_tot = (sotl + desvl + bloql) * f_l
-        rem_v_tot = (sotv + desvv + bloqv) * f_v
+        rem_l_tot = (sotl + desvl + bloq_l_ef) * f_l
+        rem_v_tot = (sotv + desvv + bloq_v_ef) * f_v
         rem_part = rem_l_tot + rem_v_tot
         sot_part = (sotl * f_l) + (sotv * f_v)
         tar_part = tarl + tarv
@@ -1259,7 +1261,7 @@ with tabs[1]:
             st.session_state.base_propia = pd.concat([nueva_m, st.session_state.base_propia], ignore_index=True)
             guardar_base_local(st.session_state.base_propia)
 
-        st.markdown('<div class="card-g"><b>☁️ Equipos y pronostico guardados permanentemente en GitHub.</b></div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="card-g"><b>☁️ Equipos guardados en GitHub (Bloqueados calculados: {bloq_l_ef} / {bloq_v_ef}).</b></div>', unsafe_allow_html=True)
         narr_m = "<br>".join([f"• {linea}" for linea in out_m["narrativa"]])
         st.markdown(f'<div class="card-info"><div style="font-weight:900;color:#4ADE80;margin-bottom:4px;">🧠 VEREDICTO MANUAL · {m_l} vs {m_v}</div><div class="det-txt">{narr_m}</div></div>', unsafe_allow_html=True)
         for _, tit, sel, prob, det, est, stk, sug in out_m["tarjetas"]:
@@ -1295,19 +1297,19 @@ with tabs[3]:
             st.rerun()
     with c_t2:
         if st.button("📲 Probar Telegram", use_container_width=True):
-            if enviar_telegram("🐺 LEVIATAN AI 2027 · V9.4 Freno (+/=/-) + Auto-Web + Pizarra Activa ✅"):
+            if enviar_telegram("🐺 LEVIATAN AI 2027 · V9.6 Auto-Bloqueados + Freno (+/=/-) + Pizarra Activa ✅"):
                 st.markdown('<div class="card-g"><b>✅ Mensaje enviado a Telegram.</b></div>', unsafe_allow_html=True)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:6px;">📋 HISTORIAL DE PRONOSTICOS (NUBE PERMANENTE)</div>', unsafe_allow_html=True)
     if not st.session_state.base_propia.empty:
-        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v94")
+        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v96")
         if not ed.equals(st.session_state.base_propia):
             st.session_state.base_propia = ed
             guardar_base_local(ed)
 
     st.markdown('<div class="det-txt" style="font-weight:800;margin-top:8px;">📚 EQUIPOS MANUALES GUARDADOS (BASE PROPIA)</div>', unsafe_allow_html=True)
     if not st.session_state.equipos_manual.empty:
-        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v94")
+        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v96")
         if not ed_eq.equals(st.session_state.equipos_manual):
             st.session_state.equipos_manual = ed_eq
             csv_eq = ed_eq.to_csv(index=False)
