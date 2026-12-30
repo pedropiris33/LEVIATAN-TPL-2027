@@ -665,3 +665,60 @@ def simulacion_montecarlo(lam_l, lam_v, cor_tot, vol_cor, um_c, n_sims=10000):
         "mc_btts_no": 100.0 - mc_btts,
         "mc_o05_1t": float(np.mean((gl_1t + gv_1t) >= 1)) * 100.0
     }
+def calcular_hexagono_tactico(sl, sv, perf_ia_l=None, perf_ia_v=None):
+    def _calc_eq(s, prf, es_loc):
+        gf = np.mean(s["gf"]) if s.get("gf") else 1.2
+        gc = np.mean(s["gc"]) if s.get("gc") else 1.2
+        rf = np.mean(s["rf"]) if s.get("rf") else 11.0
+        sf = np.mean(s["sf"]) if s.get("sf") else 3.8
+        sc = np.mean(s["sc"]) if s.get("sc") else 3.8
+        cf = np.mean(s["cf"]) if s.get("cf") else 4.5
+        tf = np.mean(s["tf"]) if s.get("tf") else 2.0
+        g1t = np.mean(s["goles_1t"]) if s.get("goles_1t") else (gf + gc) * 0.45
+        gtot = np.mean(s["goles_tot"]) if s.get("goles_tot") else (gf + gc)
+        fm = s.get("fuerza_mkt", 0.42)
+        adn = s.get("adn", {})
+
+        if prf and int(prf.get("Muestras", 0) or 0) >= 1:
+            gf = gf * 0.65 + float(prf.get("GF_Real", gf)) * 0.35
+            gc = gc * 0.65 + float(prf.get("GC_Real", gc)) * 0.35
+            sf = sf * 0.65 + float(prf.get("SOT_Real", sf)) * 0.35
+            rf = rf * 0.65 + float(prf.get("Rem_Real", rf)) * 0.35
+            cf = cf * 0.65 + float(prf.get("Cor_Real", cf)) * 0.35
+
+        shot = int(max(25, min(96, round(30 + sf * 7.5 + gf * 10.0))))
+        piso_r = adn.get("piso_rem", rf * 1.8)
+        pass_v = int(max(28, min(95, round(32 + fm * 75.0 + min(22.0, piso_r * 0.75)))))
+        tasa_b = (cf / max(5.0, rf)) * 10.0
+        drib = int(max(25, min(95, round(28 + cf * 6.5 + tasa_b * 4.2))))
+        def_v = int(max(22, min(95, round(88 - gc * 22.0 - max(0, sc - 3.0) * 4.5))))
+        ratio_2t = max(0.30, min(0.75, 1.0 - (g1t / max(0.8, gtot))))
+        baja_g = adn.get("baja_ganando", True)
+        sta = int(max(30, min(95, round(42 + ratio_2t * 68.0 - (8 if baja_g else 0)))))
+        inty = int(max(30, min(95, round(35 + tf * 13.5 + (6 if not baja_g else 0)))))
+
+        vals = {"SHOT": shot, "PASS": pass_v, "DRIB": drib, "DEF": def_v, "STA": sta, "INTY": inty}
+        forts, debs = [], []
+        if shot >= 72: forts.append(f"Pegada/SOT alto ({sf:.1f} al arco)")
+        elif shot <= 48: debs.append(f"Poca llegada ({sf:.1f} SOT)")
+        if drib >= 70: forts.append(f"Desborde por banda ({cf:.1f} cor)")
+        elif drib <= 48: debs.append("Ataque frontal sin banda")
+        if def_v >= 70: forts.append(f"Solidez atras ({gc:.2f} GC)")
+        elif def_v <= 46: debs.append(f"Defensa fragil ({gc:.2f} GC)")
+        if sta >= 70: forts.append("Acelera en 2T (aguante 90m)")
+        elif baja_g: debs.append("Frena ritmo si va ganando")
+        if inty >= 72: forts.append(f"Alta friccion ({tf:.1f} tarj)")
+
+        tactica = "Presion alta y desborde" if (drib >= 68 and inty >= 65) else (
+            "Aplanadora directa 90m" if (shot >= 72 and sta >= 66) else (
+            "Repliegue y contra tras ventaja" if (def_v >= 65 and baja_g) else (
+            "Ritmo de segundo tiempo" if sta >= 68 else "Bloque medio equilibrado")))
+
+        return {
+            "vals": vals,
+            "tactica": tactica,
+            "forts": " · ".join(forts[:2]) if forts else "Sin picos extremos",
+            "debs": " · ".join(debs[:2]) if debs else "Sin brechas graves"
+        }
+
+    return _calc_eq(sl, perf_ia_l, True), _calc_eq(sv, perf_ia_v, False)
