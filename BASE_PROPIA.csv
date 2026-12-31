@@ -1,4 +1,5 @@
 Fecha,Liga,Partido,Seleccion,Contexto_XI,Marcador_FT,Corners_Real,SOT_Real,Detalle_Patas,Estado_Final
+2027-01-01,E0,Leeds vs Everton,OVER 19.5 REMATES + 1X Leeds (Justa >= 1.16),[G]OVER 19.5 REMATES ; [G]1X Leeds (Justa >= 1.16) ; [G]OVER 5.5 SOT ; [Y]UNDER 13.5 CORNERS ; [Y]OVER 1.5 GOLES ; [Y]OVER 2.5 TARJETAS ; [Y]OVER 0.5 GOLES 1T ; [Y]BTTS — NO,-,-,-,Pendiente,PENDIENTE
 2026-12-29,EGY1,ZED FC vs Smouha SC,1X ZED FC + UNDER 3.5 GOLES,XI Confirmado,1-0,8,6,1X:OK | U3.5:OK,VERDE
 2026-12-29,EGY1,Modern Sport Club vs Al-Masry,X2 Al-Masry + UNDER 3.5 GOLES,XI Confirmado,0-0,7,5,X2:OK | U3.5:OK,VERDE
 2026-12-29,E1,Wrexham FC vs Blackburn Rovers,UNDER 3.5 GOLES + OVER 7.5 CORNERS,XI Confirmado,0-1,9,7,U3.5:OK | Cor:OK,VERDE
