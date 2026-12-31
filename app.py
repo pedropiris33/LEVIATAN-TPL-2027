@@ -1709,25 +1709,25 @@ with tabs[3]:
             if enviar_telegram("🐺 LEVIATAN AI 2027 · V10.1 Autonomo 24/7 + Tavily Web Activo ✅", silencioso=False):
                 st.markdown('<div class="card-g"><b>✅ Mensaje enviado a Telegram.</b></div>', unsafe_allow_html=True)
 
-    st.markdown('<div class="det-txt" style="font-weight:800;margin-top:6px;">🧬 PERFILES EVOLUTIVOS IA (CONDUCTA + JUGADORES REALES)</div>', unsafe_allow_html=True)
-    if not st.session_state.perfiles_ia.empty:
-        st.dataframe(st.session_state.perfiles_ia, use_container_width=True, hide_index=True)
-    else:
-        st.caption("ℹ️ Se llena automaticamente cada vez que termina y se audita un partido.")
+    with st.expander(f"🧬 PERFILES EVOLUTIVOS IA ({len(st.session_state.perfiles_ia)} equipos)", expanded=False):
+        if not st.session_state.perfiles_ia.empty:
+            st.dataframe(st.session_state.perfiles_ia, use_container_width=True, hide_index=True)
+        else:
+            st.caption("ℹ️ Se llena automaticamente cada vez que termina y se audita un partido.")
 
-    st.markdown('<div class="det-txt" style="font-weight:800;margin-top:8px;">📋 HISTORIAL DE PRONOSTICOS (NUBE PERMANENTE)</div>', unsafe_allow_html=True)
-    if not st.session_state.base_propia.empty:
-        ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v101")
-        if not ed.equals(st.session_state.base_propia):
-            st.session_state.base_propia = ed
-            guardar_base_local(ed)
+    with st.expander(f"📋 HISTORIAL DE PRONOSTICOS ({len(st.session_state.base_propia)} registros)", expanded=False):
+        if not st.session_state.base_propia.empty:
+            ed = st.data_editor(st.session_state.base_propia, use_container_width=True, num_rows="dynamic", key="ed_bp_v101")
+            if not ed.equals(st.session_state.base_propia):
+                st.session_state.base_propia = ed
+                guardar_base_local(ed)
 
-    st.markdown('<div class="det-txt" style="font-weight:800;margin-top:8px;">📚 EQUIPOS MANUALES GUARDADOS (BASE PROPIA)</div>', unsafe_allow_html=True)
-    if not st.session_state.equipos_manual.empty:
-        ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v101")
-        if not ed_eq.equals(st.session_state.equipos_manual):
-            st.session_state.equipos_manual = ed_eq
-            csv_eq = ed_eq.to_csv(index=False)
-            with open(ARCHIVO_EQ, "w", encoding="utf-8") as f:
-                f.write(csv_eq)
-            _gh_api(ARCHIVO_EQ, "PUT", csv_eq, "Edit EQUIPOS_MANUAL")
+    with st.expander(f"📚 EQUIPOS MANUALES GUARDADOS ({len(st.session_state.equipos_manual)} equipos)", expanded=False):
+        if not st.session_state.equipos_manual.empty:
+            ed_eq = st.data_editor(st.session_state.equipos_manual, use_container_width=True, num_rows="dynamic", key="ed_eq_v101")
+            if not ed_eq.equals(st.session_state.equipos_manual):
+                st.session_state.equipos_manual = ed_eq
+                csv_eq = ed_eq.to_csv(index=False)
+                with open(ARCHIVO_EQ, "w", encoding="utf-8") as f:
+                    f.write(csv_eq)
+                _gh_api(ARCHIVO_EQ, "PUT", csv_eq, "Edit EQUIPOS_MANUAL")
