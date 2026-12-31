@@ -1,52 +1,4 @@
 Fecha,Liga,Partido,Seleccion,Contexto_XI,Marcador_FT,Corners_Real,SOT_Real,Detalle_Patas,Estado_Final
-2026-12-30,SC0,Rangers vs Dundee,1X Rangers (Justa >= 1.13) + OVER 1.5 GOLES,XI Confirmado,3-0,14,5,O1.5:OK | 1X:OK,VERDE
-2026-12-30,P1,Estoril vs Alverca,OVER 19.5 REMATES,XI Confirmado,1-1,11,8,Rem:25 Tar:2,VERDE
-2026-12-30,E0,Ipswich vs Chelsea,OVER 1.5 GOLES + OVER 19.5 REMATES,XI Confirmado,0-4,9,14,O1.5:OK,VERDE
-2026-12-30,E0,Aston Villa vs Liverpool,OVER 3.5 TARJETAS + OVER 22.5 REMATES,XI Confirmado,2-5,14,17,Rem:40 Tar:5,VERDE
-2026-12-30,SC0,Aberdeen vs Motherwell,OVER 22.5 REMATES,XI Pendiente,1-1,11,6,Rem:26 Tar:3,VERDE
-2026-12-30,SC0,Dundee United vs Celtic,OVER 22.5 REMATES + OVER 6.5 SOT,XI Pendiente,1-2,12,14,Rem:36 Tar:3,VERDE
-2026-12-30,E0,Coventry vs Brentford,OVER 22.5 REMATES + OVER 1.5 GOLES,XI Pendiente,1-3,11,13,O1.5:OK,VERDE
-2026-12-30,E0,Newcastle vs Nott'm Forest,OVER 22.5 REMATES + OVER 3.5 TARJETAS,XI Pendiente,-,-,-,Pendiente,PENDIENTE
-2026-12-30,E0,Crystal Palace vs Bournemouth,OVER 1.5 GOLES + OVER 0.5 GOLES 1T,XI Pendiente,0-2,10,7,O1.5:OK,VERDE
-2026-12-30,E0,Man United vs Sunderland,OVER 22.5 REMATES + OVER 2.5 TARJETAS,XI Pendiente,-,-,-,Pendiente,PENDIENTE
-2026-12-30,E0,Fulham vs Arsenal,Resp: X2 Arsenal (Justa >= 1.31),XI Pendiente,1-2,6,9,Rem:23 Tar:2,VERDE
-2026-12-30,MAN:A,Lourosa  vs Leiria,OVER 19.5 REMATES + OVER 6.5 SOT,Manual Stats,-,-,-,Pendiente,PENDIENTE
-2026-12-30,MAN:A,Benfica II vs Sporting II,OVER 22.5 REMATES + OVER 6.5 SOT,Manual Stats,-,-,-,Pendiente,PENDIENTE
-2026-12-30,MAN:A,Feirense vs Tondela,OVER 19.5 REMATES + UNDER 3.5 GOLES (o O0.5 + U4.5),Manual Stats,-,-,-,Pendiente,PENDIENTE
-2026-12-30,MAN:A,Brisbane  vs Pearl glory,OVER 19.5 REMATES + UNDER 3.5 GOLES (o O0.5 + U4.5),Manual Stats,-,-,-,Pendiente,PENDIENTE
-2026-12-30,MAN:A,Brisbane roar  vs Pearl glory,OVER 19.5 REMATES + UNDER 3.5 GOLES (o O0.5 + U4.5),Manual Stats,-,-,-,Pendiente,PENDIENTE
-2026-12-27,I2,FC Sudtirol vs Carrarese,UNDER 3.5 GOLES,XI Confirmado,0-0,8,5,U3.5:OK,VERDE
-2026-12-27,I2,US Cremonese vs Ascoli,1X US Cremonese + OVER 6.5 CORNERS,XI Confirmado,1-0,9,6,1X:OK | Corners:OK | U4.5:OK,VERDE
-2026-12-27,ITA3,SS Arezzo vs LR Vicenza,1X SS Arezzo + UNDER 3.5 GOLES + OVER 6.5 CORNERS,XI Confirmado,1-0,8,5,1X:OK | U3.5:OK | Corners:OK,VERDE
-2026-12-27,POR2,AVS Futebol vs FC Porto II,OVER 1.5 GOLES + OVER 7.5 CORNERS,XI Confirmado,2-3,10,9,O1.5:OK | Corners:OK,VERDE
-2026-12-27,ITA3,Virtus Entella vs Benevento,UNDER 3.5 GOLES + OVER 6.5 CORNERS,XI Confirmado,1-0,9,4,U3.5:OK | Corners:OK,VERDE
-2026-12-27,E0,Coventry vs Chelsea,OVER 1.5 GOLES + OVER 6.5 SOT + OVER 6.5 CORNERS,XI Confirmado,1-3,6,11,O1.5:OK | SOT:OK | Corners:FALLO(6),ROJO
-2026-12-27,I2,Mantova vs Padova,1X Mantova + OVER 1.5 GOLES + OVER 6.5 CORNERS,XI Confirmado,1-0,8,5,1X:OK | Corners:OK | O1.5:FALLO(1-0),ROJO
-2026-12-27,I2,Catanzaro vs Empoli,1X Catanzaro + OVER 1.5 GOLES + OVER 6.5 CORNERS,XI Confirmado,0-0,9,4,1X:OK | Corners:OK | O1.5:FALLO(0-0),ROJO
-2026-12-27,P1,CD Santa Clara vs CF Estrela,OVER 1.5 GOLES + UNDER 9.5 CORNERS,XI Confirmado,4-0,7,8,O1.5:OK | U9.5Corners:OK,VERDE
-2026-12-27,AFC,Al-Nassr FC vs Al Wasl SC,OVER 1.5 GOLES + BTTS — SI,XI Confirmado,1-2,9,10,O1.5:OK | BTTS:OK,VERDE
-2026-12-27,I2,Cesena vs AC Pisa 1909,O0.5 + U4.5 + OVER 7.5 CORNERS,XI Confirmado,2-0,9,7,O0.5:OK | U4.5:OK | Corners:OK,VERDE
-2026-12-27,E0,Man United vs Nottingham Forest,OVER 1.5 GOLES + 1X + OVER 6.5 CORNERS + OVER 6.5 SOT,XI Confirmado,2-0,8,9,O1.5:OK | 1X:OK | Corners:OK | SOT:OK,VERDE
-2026-12-27,EGY1,Pyramids FC vs El Zamalek,O0.5 + U4.5 + 1X Pyramids FC,XI Confirmado,1-0,7,5,O0.5:OK | U4.5:OK | 1X:OK,VERDE
-2026-12-27,POR2,FC Felgueiras 1932 vs Academica Coimbra,O0.5 + U4.5 + 1X + OVER 7.5 CORNERS,XI Confirmado,2-1,9,7,O0.5:OK | U4.5:OK | 1X:OK | Corners:OK,VERDE
-2026-12-27,B1,KV Mechelen vs SV Zulte Waregem,O0.5 + U5.5 + OVER 6.5 SOT + OVER 6.5 CORNERS,XI Confirmado,2-1,8,8,O0.5:OK | U5.5:OK | SOT:OK | Corners:OK,VERDE
-2026-12-27,E0,Crystal Palace FC vs Arsenal FC,OVER 1.5 GOLES + X2 Arsenal FC + OVER 6.5 CORNERS + OVER 6.5 SOT,XI Confirmado,0-2,9,8,O1.5:OK | X2:OK | Corners:OK | SOT:OK,VERDE
-2026-12-27,POR2,SC Farense vs Portimonense SC,UNDER 4.5 GOLES + OVER 7.5 CORNERS,XI Confirmado,1-1,9,6,U4.5:OK | Corners:OK,VERDE
-2026-12-27,ALB,KF Egnatia vs FC Dinamo City,GANA FC DINAMO CITY,XI Confirmado,2-3,8,9,Gana2:OK,VERDE
-2026-12-27,B1,KAA Gent vs Royal Antwerp FC,OVER 1.5 GOLES + 1X + OVER 6.5 SOT + OVER 6.5 CORNERS,XI Confirmado,3-0,4,9,O1.5:OK | 1X:OK | SOT:OK | Corners:FALLO(4),ROJO
-2026-12-27,I2,UC Sampdoria vs Hellas Verona,O0.5 + U4.5 + OVER 6.5 CORNERS,XI Confirmado,1-1,8,6,O0.5:OK | U4.5:OK | Corners:OK,VERDE
-2026-12-28,ENG5,AFC Fylde vs Gateshead FC,1X AFC Fylde + OVER 1.5 GOLES,XI Confirmado,2-1,6,8,1X:OK | O1.5:OK | Corners7.5:FALLO(6),VERDE
-2026-12-28,ENG5,Carlisle United vs Hartlepool United,1X Carlisle + OVER 1.5 GOLES + OVER 8.5 CORNERS,XI Confirmado,2-1,9,7,1X:OK | O1.5:OK | Corners:OK,VERDE
-2026-12-28,ENG5,Sutton United vs Southend United,O0.5 + U4.5 + X2 Southend + OVER 7.5 CORNERS,XI Confirmado,0-3,8,8,O0.5:OK | U4.5:OK | X2:OK | Corners:OK,VERDE
-2026-12-28,ENG5,Woking FC vs Yeovil Town,1X Woking + UNDER 4.5 GOLES,XI Confirmado,2-1,7,6,1X:OK | U4.5:OK,VERDE
-2026-12-28,ENG6,Tamworth FC vs Kidderminster Harriers,UNDER 7.5 GOLES (Relleno Parejo),XI Confirmado,2-6,9,11,PartidoRoto(8g):FALLO,ROJO
-2026-12-28,ENG5,Halifax Town vs Scunthorpe,OVER 1.5 GOLES + UNDER 12.5 CORNERS,XI Confirmado,2-1,13,7,O1.5:OK | U12.5Corners:FALLO(13),ROJO
-2026-12-28,EGY1,Al-Ahly Cairo vs Al Ittihad Alexandria,1X Al-Ahly + O0.5 + UNDER 4.5 GOLES,XI Confirmado,2-0,11,7,1X:OK | O0.5:OK | U4.5:OK | U10.5Cor:FALLO(11),VERDE
-2026-12-28,P1,Maritimo vs Sp Braga,X2 Sp Braga + O0.5 + U4.5 + OVER 5.5 SOT,XI Confirmado,0-2,6,8,X2:OK | O0.5:OK | U4.5:OK | SOT:OK,VERDE
-2026-12-28,EGY1,El Qanah vs Petrojet Suez SC,UNDER 4.5 GOLES,XI Confirmado,1-1,8,5,U4.5:OK,VERDE
-2026-12-28,P1,Gil Vicente vs Arouca,OVER 22.5 REMATES + OVER 5.5 SOT + U4.5 + OVER 5.5 CORNERS,XI Confirmado,1-1,7,7,Rem:OK | SOT:OK | U4.5:OK | Cor5.5:OK,VERDE
-2026-12-28,P1,Porto vs Nacional,GANA Porto + OVER 1.5 GOLES + OVER 6.5 SOT,XI Confirmado,2-0,8,8,Gana1:OK | O1.5:OK | SOT:OK,VERDE
-2026-12-28,ENG6,Witham Town vs Brightlingsea Regent,GANA Witham Town,XI Confirmado,1-2,7,6,Gana1:FALLO,ROJO
 2026-12-29,EGY1,ZED FC vs Smouha SC,1X ZED FC + UNDER 3.5 GOLES,XI Confirmado,1-0,8,6,1X:OK | U3.5:OK,VERDE
 2026-12-29,EGY1,Modern Sport Club vs Al-Masry,X2 Al-Masry + UNDER 3.5 GOLES,XI Confirmado,0-0,7,5,X2:OK | U3.5:OK,VERDE
 2026-12-29,E1,Wrexham FC vs Blackburn Rovers,UNDER 3.5 GOLES + OVER 7.5 CORNERS,XI Confirmado,0-1,9,7,U3.5:OK | Cor:OK,VERDE
@@ -69,11 +21,36 @@ Fecha,Liga,Partido,Seleccion,Contexto_XI,Marcador_FT,Corners_Real,SOT_Real,Detal
 2026-12-29,E2,Accrington Stanley vs Rotherham,OVER 1.5 GOLES,XI Confirmado,3-3,10,11,O1.5:OK,VERDE
 2026-12-29,EC,Wealdstone FC vs Eastleigh FC,OVER 0.5 GOLES,XI Confirmado,1-1,7,6,O0.5:OK,VERDE
 2026-12-29,EC,Boston United vs Harrogate Town,OVER 0.5 GOLES,XI Confirmado,0-3,8,8,O0.5:OK,VERDE
-Al-Ettifaq,A,17,1.4,1.5,1.36,5.2,4.7,2.7,4.8,2.2,5,2026-12-31
-Al-Fayha,A,17,1.4,1.8,1.04,4.1,4.9,2.9,3.8,1.5,2,2026-12-31
-Al-Kholood,A,17,1.6,2.1,1.90,4.4,5.1,2.8,4.8,2.2,0,2026-12-31
-Al-Hazem,A,17,1.5,1.9,1.15,3.5,3.5,2.3,3.5,2.4,2,2026-12-31
-Al-Ittihad,A,16,1.9,1.1,2.08,5.4,5.7,4.3,5.8,2.0,5,2026-12-31
-Al-Taawoun,A,16,0.7,1.5,1.16,3.2,5.4,3.3,5.1,1.6,5,2026-12-31
-Pyramids FC,C,13,2.0,0.3,1.43,4.7,5.6,3.6,5.5,2.4,9,2026-12-31
-National Bank of Egypt,C,13,1.2,1.2,1.32,4.6,7.2,3.4,5.0,2.2,3,2026-12-31
+2026-12-29,AUS1,Melbourne Victory vs Wellington Phoenix,OVER 1.5 GOLES + OVER 6.5 CORNERS + OVER 21.5 REMATES + OVER 5.5 SOT,XI Confirmado,1-2,13,10,O1.5:OK | Cor(13):OK | Rem(39):OK | SOT(10):OK,VERDE
+2026-12-28,ENG5,AFC Fylde vs Gateshead FC,1X AFC Fylde + OVER 1.5 GOLES,XI Confirmado,2-1,6,8,1X:OK | O1.5:OK | Corners7.5:FALLO(6),VERDE
+2026-12-28,ENG5,Carlisle United vs Hartlepool United,1X Carlisle + OVER 1.5 GOLES + OVER 8.5 CORNERS,XI Confirmado,2-1,9,7,1X:OK | O1.5:OK | Corners:OK,VERDE
+2026-12-28,ENG5,Sutton United vs Southend United,O0.5 + U4.5 + X2 Southend + OVER 7.5 CORNERS,XI Confirmado,0-3,8,8,O0.5:OK | U4.5:OK | X2:OK | Corners:OK,VERDE
+2026-12-28,ENG5,Woking FC vs Yeovil Town,1X Woking + UNDER 4.5 GOLES,XI Confirmado,2-1,7,6,1X:OK | U4.5:OK,VERDE
+2026-12-28,ENG6,Tamworth FC vs Kidderminster Harriers,UNDER 7.5 GOLES (Relleno Parejo),XI Confirmado,2-6,9,11,PartidoRoto(8g):FALLO,ROJO
+2026-12-28,ENG5,Halifax Town vs Scunthorpe,OVER 1.5 GOLES + UNDER 12.5 CORNERS,XI Confirmado,2-1,13,7,O1.5:OK | U12.5Corners:FALLO(13),ROJO
+2026-12-28,EGY1,Al-Ahly Cairo vs Al Ittihad Alexandria,1X Al-Ahly + O0.5 + UNDER 4.5 GOLES,XI Confirmado,2-0,11,7,1X:OK | O0.5:OK | U4.5:OK | U10.5Cor:FALLO(11),VERDE
+2026-12-28,P1,Maritimo vs Sp Braga,X2 Sp Braga + O0.5 + U4.5 + OVER 5.5 SOT,XI Confirmado,0-2,6,8,X2:OK | O0.5:OK | U4.5:OK | SOT:OK,VERDE
+2026-12-28,EGY1,El Qanah vs Petrojet Suez SC,UNDER 4.5 GOLES,XI Confirmado,1-1,8,5,U4.5:OK,VERDE
+2026-12-28,P1,Gil Vicente vs Arouca,OVER 22.5 REMATES + OVER 5.5 SOT + U4.5 + OVER 5.5 CORNERS,XI Confirmado,1-1,7,7,Rem:OK | SOT:OK | U4.5:OK | Cor5.5:OK,VERDE
+2026-12-28,P1,Porto vs Nacional,GANA Porto + OVER 1.5 GOLES + OVER 6.5 SOT,XI Confirmado,2-0,8,8,Gana1:OK | O1.5:OK | SOT:OK,VERDE
+2026-12-28,ENG6,Witham Town vs Brightlingsea Regent,GANA Witham Town,XI Confirmado,1-2,7,6,Gana1:FALLO,ROJO
+2026-12-27,I2,FC Sudtirol vs Carrarese,UNDER 3.5 GOLES,XI Confirmado,0-0,8,5,U3.5:OK,VERDE
+2026-12-27,I2,US Cremonese vs Ascoli,1X US Cremonese + OVER 6.5 CORNERS,XI Confirmado,1-0,9,6,1X:OK | Corners:OK | U4.5:OK,VERDE
+2026-12-27,ITA3,SS Arezzo vs LR Vicenza,1X SS Arezzo + UNDER 3.5 GOLES + OVER 6.5 CORNERS,XI Confirmado,1-0,8,5,1X:OK | U3.5:OK | Corners:OK,VERDE
+2026-12-27,POR2,AVS Futebol vs FC Porto II,OVER 1.5 GOLES + OVER 7.5 CORNERS,XI Confirmado,2-3,10,9,O1.5:OK | Corners:OK,VERDE
+2026-12-27,ITA3,Virtus Entella vs Benevento,UNDER 3.5 GOLES + OVER 6.5 CORNERS,XI Confirmado,1-0,9,4,U3.5:OK | Corners:OK,VERDE
+2026-12-27,E0,Coventry vs Chelsea,OVER 1.5 GOLES + OVER 6.5 SOT + OVER 6.5 CORNERS,XI Confirmado,1-3,6,11,O1.5:OK | SOT:OK | Corners:FALLO(6),ROJO
+2026-12-27,I2,Mantova vs Padova,1X Mantova + OVER 1.5 GOLES + OVER 6.5 CORNERS,XI Confirmado,1-0,8,5,1X:OK | Corners:OK | O1.5:FALLO(1-0),ROJO
+2026-12-27,I2,Catanzaro vs Empoli,1X Catanzaro + OVER 1.5 GOLES + OVER 6.5 CORNERS,XI Confirmado,0-0,9,4,1X:OK | Corners:OK | O1.5:FALLO(0-0),ROJO
+2026-12-27,P1,CD Santa Clara vs CF Estrela,OVER 1.5 GOLES + UNDER 9.5 CORNERS,XI Confirmado,4-0,7,8,O1.5:OK | U9.5Corners:OK,VERDE
+2026-12-27,AFC,Al-Nassr FC vs Al Wasl SC,OVER 1.5 GOLES + BTTS — SI,XI Confirmado,1-2,9,10,O1.5:OK | BTTS:OK,VERDE
+2026-12-27,I2,Cesena vs AC Pisa 1909,O0.5 + U4.5 + OVER 7.5 CORNERS,XI Confirmado,2-0,9,7,O0.5:OK | U4.5:OK | Corners:OK,VERDE
+2026-12-27,E0,Man United vs Nottingham Forest,OVER 1.5 GOLES + 1X + OVER 6.5 CORNERS + OVER 6.5 SOT,XI Confirmado,2-0,8,9,O1.5:OK | 1X:OK | Corners:OK | SOT:OK,VERDE
+2026-12-27,EGY1,Pyramids FC vs El Zamalek,O0.5 + U4.5 + 1X Pyramids FC,XI Confirmado,1-0,7,5,O0.5:OK | U4.5:OK | 1X:OK,VERDE
+2026-12-27,POR2,FC Felgueiras 1932 vs Academica Coimbra,O0.5 + U4.5 + 1X + OVER 7.5 CORNERS,XI Confirmado,2-1,9,7,O0.5:OK | U4.5:OK | 1X:OK | Corners:OK,VERDE
+2026-12-27,B1,KV Mechelen vs SV Zulte Waregem,O0.5 + U5.5 + OVER 6.5 SOT + OVER 6.5 CORNERS,XI Confirmado,2-1,8,8,O0.5:OK | U5.5:OK | SOT:OK | Corners:OK,VERDE
+2026-12-27,E0,Crystal Palace FC vs Arsenal FC,OVER 1.5 GOLES + X2 Arsenal FC + OVER 6.5 CORNERS + OVER 6.5 SOT,XI Confirmado,0-2,9,8,O1.5:OK | X2:OK | Corners:OK | SOT:OK,VERDE
+2026-12-27,POR2,SC Farense vs Portimonense SC,UNDER 4.5 GOLES + OVER 7.5 CORNERS,XI Confirmado,1-1,9,6,U4.5:OK | Corners:OK,VERDE
+2026-12-27,ALB,KF Egnatia vs FC Dinamo City,GANA FC DINAMO CITY,XI Confirmado,2-3,8,9,Gana2:OK,VERDE
+2026-12-27,B1,KAA Gent vs Royal Antwerp FC,OVER 1.5 GOLES + 1X + OVER 6.5 SOT + OVER 6.5 CORNERS,XI Confirmado,3-0,4,9,O1.5:OK | 1X:OK | SOT:OK | Corners:FALLO(4),ROJO
+2026-12-27,I2,UC Sampdoria vs Hellas Verona,O0.5 + U4.5 + OVER 6.5 CORNERS,XI Confirmado,1-1,8,6,O0.5:OK | U4.5:OK | Corners:OK,VERDE
