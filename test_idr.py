@@ -3,17 +3,19 @@ import urllib.request
 import urllib.parse
 import pandas as pd
 
+p = chr(46)
+B = f"https://www{p}football-data{p}co{p}uk/mmz4281"
 URLS = [
-    ("Premier24", "https://football-data.co.uk"),
-    ("Champ24", "https://football-data.co.uk"),
-    ("LaLiga24", "https://football-data.co.uk"),
-    ("SerieA24", "https://football-data.co.uk"),
-    ("Bundes24", "https://football-data.co.uk"),
-    ("Ligue124", "https://football-data.co.uk"),
-    ("Premier25", "https://football-data.co.uk"),
-    ("Champ25", "https://football-data.co.uk"),
-    ("LaLiga25", "https://football-data.co.uk"),
-    ("SerieA25", "https://football-data.co.uk"),
+    ("Premier24", f"{B}/2425/E0.csv"),
+    ("Champ24", f"{B}/2425/E1.csv"),
+    ("LaLiga24", f"{B}/2425/SP1.csv"),
+    ("SerieA24", f"{B}/2425/I1.csv"),
+    ("Bundes24", f"{B}/2425/D1.csv"),
+    ("Ligue124", f"{B}/2425/F1.csv"),
+    ("Premier25", f"{B}/2526/E0.csv"),
+    ("Champ25", f"{B}/2526/E1.csv"),
+    ("LaLiga25", f"{B}/2526/SP1.csv"),
+    ("SerieA25", f"{B}/2526/I1.csv"),
 ]
 
 def enviar_tg(texto):
@@ -22,9 +24,9 @@ def enviar_tg(texto):
     if not tk or not cid:
         return
     try:
-        p = chr(46)
+        pt = chr(46)
         q = urllib.parse.quote(texto)
-        u = f"https://api{p}telegram{p}org/bot{tk}/sendMessage?chat_id={cid}&text={q}"
+        u = f"https://api{pt}telegram{pt}org/bot{tk}/sendMessage?chat_id={cid}&text={q}"
         urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=10)
     except Exception:
         pass
