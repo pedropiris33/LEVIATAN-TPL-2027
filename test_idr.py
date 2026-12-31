@@ -32,10 +32,7 @@ def enviar_tg(texto):
         pass
 
 def main():
-    ss_n, ss_1x, ss_1 = 0, 0, 0
-    idr_n, idr_1x, idr_1 = 0, 0, 0
-    cb_n, cb_o75, cb_u105 = 0, 0, 0
-    ca_n, ca_o75 = 0, 0
+    n_fav_cent, u115, u125, u135, o75 = 0, 0, 0, 0, 0
     tot_eval = 0
 
     for _, u in URLS:
@@ -59,17 +56,6 @@ def main():
                 continue
             tot_eval += 1
 
-            net_l = hl["HST"].mean() - hl["AST"].mean()
-            net_v = av["AST"].mean() - av["HST"].mean()
-            resta_sot = net_l - net_v
-            ok_1x = 1 if row["FTR"] in ["H", "D"] else 0
-            ok_1 = 1 if row["FTR"] == "H" else 0
-
-            if resta_sot >= 2.0:
-                ss_n += 1
-                ss_1x += ok_1x
-                ss_1 += ok_1
-
             ia_l = hl["HST"].mean() / sot_lg_h
             id_v = av["HST"].mean() / sot_lg_h
             ia_v = av["AST"].mean() / sot_lg_a
@@ -89,37 +75,27 @@ def main():
                     f_riv_v = (1.0 / ba).mean()
 
             idr = ((sot_esp_l - sot_esp_v) * 0.45) + ((xg_l - xg_v) * 1.80) + ((f_riv_l - f_riv_v) * 2.50)
-            if idr >= 1.80:
-                idr_n += 1
-                idr_1x += ok_1x
-                idr_1 += ok_1
 
-            rem_tot = (hl["HS"] + hl["AS"]).mean() * 0.5 + (av["HS"] + av["AS"]).mean() * 0.5
-            cor_tot = (hl["HC"] + hl["AC"]).mean() * 0.5 + (av["HC"] + av["AC"]).mean() * 0.5
-            tasa_banda = (cor_tot / max(10.0, rem_tot)) * 10.0
+            rem_l = (hl["HS"] + hl["AS"]).mean()
+            cor_l = (hl["HC"] + hl["AC"]).mean()
+            banda_l = (cor_l / max(10.0, rem_l)) * 10.0
             cor_real = row["HC"] + row["AC"]
-            if cor_tot >= 9.5:
-                if tasa_banda < 4.4:
-                    cb_n += 1
-                    if cor_real > 7.5: cb_o75 += 1
-                    if cor_real < 10.5: cb_u105 += 1
-                else:
-                    ca_n += 1
-                    if cor_real > 7.5: ca_o75 += 1
+
+            if idr >= 1.80 and banda_l < 4.4:
+                n_fav_cent += 1
+                if cor_real < 11.5: u115 += 1
+                if cor_real < 12.5: u125 += 1
+                if cor_real < 13.5: u135 += 1
+                if cor_real > 7.5: o75 += 1
 
     res = (
-        f"🔬 BACKTESTING REAL LEVIATAN ({tot_eval} partidos)\n"
+        f"🔬 TEST FAVORITO CENTRAL (IDR>=1.80 + Banda<4.4)\n"
+        f"Partidos detectados: {n_fav_cent} de {tot_eval}\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
-        f"1️⃣ RESTA SOT SIMPLE >= +2.0 ({ss_n}j):\n"
-        f"   • 1X (No pierde): {(ss_1x/max(1,ss_n))*100:.1f}%\n"
-        f"   • Gana Local (1): {(ss_1/max(1,ss_n))*100:.1f}%\n"
-        f"2️⃣ IDR CORREGIDO >= +1.80 ({idr_n}j):\n"
-        f"   • 1X (No pierde): {(idr_1x/max(1,idr_n))*100:.1f}%\n"
-        f"   • Gana Local (1): {(idr_1/max(1,idr_n))*100:.1f}%\n"
-        f"━━━━━━━━━━━━━━━━━━━━\n"
-        f"3️⃣ CORNERS CON PROY >= 9.5:\n"
-        f"   • Banda Alta (>=4.4, {ca_n}j): O7.5 = {(ca_o75/max(1,ca_n))*100:.1f}%\n"
-        f"   • Banda Baja (<4.4, {cb_n}j): O7.5 = {(cb_o75/max(1,cb_n))*100:.1f}% | U10.5 = {(cb_u105/max(1,cb_n))*100:.1f}%"
+        f"• OVER 7.5 Corners: {(o75/max(1,n_fav_cent))*100:.1f}%\n"
+        f"• UNDER 11.5 Corners: {(u115/max(1,n_fav_cent))*100:.1f}%\n"
+        f"• UNDER 12.5 Corners: {(u125/max(1,n_fav_cent))*100:.1f}%\n"
+        f"• UNDER 13.5 Corners: {(u135/max(1,n_fav_cent))*100:.1f}%"
     )
     print(res)
     enviar_tg(res)
