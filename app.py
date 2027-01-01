@@ -1617,7 +1617,7 @@ with tabs[1]:
             tags_m.append(f"{m_v}: OK")
         st.markdown(f'<div class="card-info" style="padding:6px 10px;"><span class="bdg-b">📚 DATOS DETECTADOS</span> <span class="det-txt">{" · ".join(tags_m)}</span></div>', unsafe_allow_html=True)
 
-        def fila_betano(etiqueta, val_l, val_v, min_v, max_v, stp, key_p):
+    def fila_betano(etiqueta, val_l, val_v, min_v, max_v, stp, key_p):
         r1, r2, r3 = st.columns([1.0, 1.4, 1.0])
         kl = f"{key_p}_l_{_limpiar_local(m_l)}"
         kv = f"{key_p}_v_{_limpiar_local(m_v)}"
