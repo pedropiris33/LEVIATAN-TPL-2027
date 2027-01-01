@@ -1617,12 +1617,15 @@ with tabs[1]:
             tags_m.append(f"{m_v}: OK")
         st.markdown(f'<div class="card-info" style="padding:6px 10px;"><span class="bdg-b">📚 DATOS DETECTADOS</span> <span class="det-txt">{" · ".join(tags_m)}</span></div>', unsafe_allow_html=True)
 
-    def fila_betano(etiqueta, val_l, val_v, min_v, max_v, stp, key_p):
+        def fila_betano(etiqueta, val_l, val_v, min_v, max_v, stp, key_p):
         r1, r2, r3 = st.columns([1.0, 1.4, 1.0])
-        vl = r1.number_input(etiqueta + " L", min_value=min_v, max_value=max_v, value=val_l, step=stp, key=key_p+"_l", label_visibility="collapsed")
+        kl = f"{key_p}_l_{_limpiar_local(m_l)}"
+        kv = f"{key_p}_v_{_limpiar_local(m_v)}"
+        vl = r1.number_input(etiqueta + " L", min_value=min_v, max_value=max_v, value=val_l, step=stp, key=kl, label_visibility="collapsed")
         r2.markdown(f'<div class="stat-mid">{etiqueta}</div>', unsafe_allow_html=True)
-        vv = r3.number_input(etiqueta + " V", min_value=min_v, max_value=max_v, value=val_v, step=stp, key=key_p+"_v", label_visibility="collapsed")
+        vv = r3.number_input(etiqueta + " V", min_value=min_v, max_value=max_v, value=val_v, step=stp, key=kv, label_visibility="collapsed")
         return vl, vv
+
 
     pj_l, pj_v = fila_betano("Partidos Jug.", int(mem_l["PJ"]) if mem_l else 8, int(mem_v["PJ"]) if mem_v else 8, 1, 50, 1, "pj")
     gfl, gfv = fila_betano("Goles Anot.", float(mem_l["GF"]) if mem_l else 1.2, float(mem_v["GF"]) if mem_v else 2.1, 0.0, 5.0, 0.1, "gf")
