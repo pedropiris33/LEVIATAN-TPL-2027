@@ -1,4 +1,5 @@
 Fecha,Liga,Partido,Seleccion,Contexto_XI,Marcador_FT,Corners_Real,SOT_Real,Detalle_Patas,Estado_Final
+2027-01-01,MAN:A,neom  vs Ahli,OVER 6.5 SOT + OVER 19.5 REMATES,[G]OVER 6.5 SOT ; [G]OVER 19.5 REMATES ; [G]OVER 1.5 GOLES ; [G]OVER 2.5 TARJETAS ; [Y]OVER 6.5 CORNERS ; [Y]OVER 0.5 GOLES 1T ; [Y]X2 Ahli (Justa >= 1.35) ; [Y]BTTS — SI,-,-,-,Pendiente,PENDIENTE
 2027-01-01,MAN:A,nassr vs hilal,OVER 6.5 SOT + OVER 22.5 REMATES,[G]OVER 6.5 SOT ; [G]OVER 22.5 REMATES ; [G]OVER 1.5 GOLES ; [G]OVER 2.5 TARJETAS ; [G]OVER 8.5 CORNERS ; [Y]OVER 0.5 GOLES 1T ; [Y]X2 hilal (Justa >= 1.33) ; [Y]BTTS — SI,-,-,-,Pendiente,PENDIENTE
 2027-01-01,MAN:A,Neom  vs  Al ahli,OVER 5.5 SOT + OVER 15.5 REMATES,[G]OVER 5.5 SOT ; [G]OVER 15.5 REMATES ; [G]OVER 2.5 TARJETAS ; [G]OVER 1.5 GOLES ; [G]X2  Al ahli (Justa >= 1.29) ; [Y]OVER 5.5 CORNERS ; [Y]OVER 0.5 GOLES 1T ; [Y]BTTS — NO,-,-,-,Pendiente,PENDIENTE
 2027-01-01,MAN:A,Abha  vs  Fateh,OVER 5.5 SOT + OVER 15.5 REMATES,[G]OVER 5.5 SOT ; [G]OVER 15.5 REMATES ; [G]OVER 2.5 TARJETAS ; [G]OVER 1.5 GOLES ; [G]X2  Fateh (Justa >= 1.29) ; [Y]OVER 5.5 CORNERS ; [Y]OVER 0.5 GOLES 1T ; [Y]BTTS — NO,-,-,-,Pendiente,PENDIENTE
