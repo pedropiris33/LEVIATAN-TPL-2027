@@ -1,4 +1,5 @@
 Fecha,Liga,Partido,Seleccion,Contexto_XI,Marcador_FT,Corners_Real,SOT_Real,Detalle_Patas,Estado_Final
+2027-01-01,MAN:A,Neom vs Al ahli,OVER 5.5 SOT + OVER 15.5 REMATES,[G]OVER 5.5 SOT ; [G]OVER 15.5 REMATES ; [G]OVER 2.5 TARJETAS ; [G]OVER 1.5 GOLES ; [G]X2 Al ahli (Justa >= 1.29) ; [Y]OVER 5.5 CORNERS ; [Y]OVER 0.5 GOLES 1T ; [Y]BTTS — NO,-,-,-,Pendiente,PENDIENTE
 2026-12-29,EGY1,ZED FC vs Smouha SC,1X ZED FC + UNDER 3.5 GOLES,XI Confirmado,1-0,8,6,1X:OK | U3.5:OK,VERDE
 2026-12-29,EGY1,Modern Sport Club vs Al-Masry,X2 Al-Masry + UNDER 3.5 GOLES,XI Confirmado,0-0,7,5,X2:OK | U3.5:OK,VERDE
 2026-12-29,E1,Wrexham FC vs Blackburn Rovers,UNDER 3.5 GOLES + OVER 7.5 CORNERS,XI Confirmado,0-1,9,7,U3.5:OK | Cor:OK,VERDE
