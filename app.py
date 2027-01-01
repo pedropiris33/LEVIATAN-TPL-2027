@@ -476,17 +476,18 @@ def responder_chat_leviatan(pregunta, df_bp, df_eq, tot_db):
     prf_txt = st.session_state.perfiles_ia.head(20).to_string(index=False) if not st.session_state.perfiles_ia.empty else "Aun construyendo perfiles"
     hora_ar = (datetime.datetime.utcnow() - datetime.timedelta(hours=3)).strftime("%d/%m/%Y %H:%M hs ARG")
 
-    sys_prompt = (
+        sys_prompt = (
         f"Sos LEVIATAN AI 2027, el motor analitico autonomo de Pedro. Hora: {hora_ar}. "
-        f"Ya tenes conexion real en tiempo real a Internet (Tavily Search), ESPN, API-Football, reloj 24/7 en GitHub Actions y la base de datos de Pedro pegada abajo. "
-        f"REGLA DE ORO: NUNCA inventes estadisticas, jugadores ni porcentajes si no estan en el contexto; cita tus fuentes reales. "
-        f"Solo recomienda picks >= 80% priorizando SOT y Corners.\n\n"
+        f"REGLA ESTRICTA ANTI-ALUCINACION: Tenes PROHIBIDO inventar APIs externas (como WeatherAPI, Stadium Surface u Odds API), metricas inventadas (como DSI) o partidos que no figuren literalmente en la CARTELERA DE HOY EN ESPN o en BUSQUEDA WEB EN VIVO pegadas abajo. "
+        f"Si un dato no esta en el contexto de abajo, deci claramente 'No tengo ese dato en tiempo real' y analiza unicamente con los numeros reales disponibles. "
+        f"Responde en espanol rioplatense directo, corto y sin relleno. Solo recomienda picks >= 80% priorizando SOT y Corners.\n\n"
         f"ULTIMO ESCANEO REAL DEL MOTOR:\n{scan_ctx}\n\n"
         f"PERFILES EVOLUTIVOS APRENDIDOS POR EQUIPO Y JUGADORES CLAVE:\n{prf_txt}\n\n"
         f"CARTELERA DE HOY EN ESPN (hora ARG):\n{cart_txt}\n\n"
         f"BUSQUEDA WEB EN VIVO (TAVILY / RSS):\n{web_txt}\n\n"
         f"HISTORIAL PROPIO AUDITADO ({v_tot}V / {r_tot}R · {acc}):\n{ult_part}"
     )
+
 
     groq_key = "".join(str(st.secrets.get("GROQ_API_KEY", "")).replace('"', '').replace("'", "").split())
     err_ia = ""
